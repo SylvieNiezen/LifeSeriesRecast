@@ -1,12 +1,13 @@
 package net.mat0u5.lifeseries.seasons.boogeyman;
 
 import com.mojang.brigadier.CommandDispatcher;
-import net.mat0u5.lifeseries.command.manager.Command;
+import net.mat0u5.lifeseries.command.manager.CustomCommand;
+import net.mat0u5.lifeseries.config.modifiable.ModifiableText;
 import net.mat0u5.lifeseries.seasons.season.pastlife.PastLifeBoogeymanManager;
-import net.mat0u5.lifeseries.utils.other.OtherUtils;
-import net.mat0u5.lifeseries.utils.other.TextUtils;
-import net.mat0u5.lifeseries.utils.player.PermissionManager;
+import net.mat0u5.lifeseries.seasons.util.WatcherManager;
+import net.mat0u5.lifeseries.utils.interfaces.IPlayer;
 import net.mat0u5.lifeseries.utils.player.PlayerUtils;
+import net.mat0u5.matlib.utils.player.PermissionManager;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.network.chat.Component;
@@ -16,13 +17,13 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 
-import static net.mat0u5.lifeseries.Main.currentSeason;
+import static net.mat0u5.lifeseries.LifeSeries.currentSeason;
 
-public class BoogeymanCommand extends Command {
+public class BoogeymanCommand extends CustomCommand {
 
     @Override
     public boolean isAllowed() {
-        return getBM().BOOGEYMAN_ENABLED;
+        return getBM().BOOGEYMAN_ENABLED.get();
     }
 
     @Override
@@ -52,7 +53,11 @@ public class BoogeymanCommand extends Command {
                     ))
                 )
                 .then(literal("list")
-                    .requires(PermissionManager::isAdmin)
+                    .requires(source -> {
+                        if (PermissionManager.isAdmin(source)) return true;
+                        ServerPlayer self = source.getPlayer();
+						return self != null && WatcherManager.WATCHERS_SEE_BOOGEY_AND_SOCIETY.get() && ((IPlayer) self).ls$isWatcher();
+					})
                     .executes(context -> boogeyList(
                         context.getSource()
                     ))
@@ -120,23 +125,23 @@ public class BoogeymanCommand extends Command {
         if (bm == null) return -1;
 
         if (!bm.isBoogeyman(self)) {
-            source.sendFailure(Component.nullToEmpty("You are not a Boogeyman"));
+            sendCommandFailure(source, ModifiableText.BOOGEYMAN_ERROR_NOTBOOGEY.get());
             return -1;
         }
         Boogeyman boogeyman = bm.getBoogeyman(self);
         if (boogeyman != null) {
             if (boogeyman.failed) {
-                OtherUtils.sendCommandFeedbackQuiet(source, Component.nullToEmpty("§7You were the Boogeyman, but you have already §cfailed§7."));
+                sendCommandFeedbackQuiet(source, ModifiableText.BOOGEYMAN_ALREADY_FAILED.get());
                 return 1;
 
             }
             else if (boogeyman.cured) {
-                OtherUtils.sendCommandFeedbackQuiet(source, Component.nullToEmpty("§7You were the Boogeyman, and you have already been §acured§7."));
+                sendCommandFeedbackQuiet(source, ModifiableText.BOOGEYMAN_ALREADY_CURED.get());
                 return 1;
             }
         }
         if (bm instanceof PastLifeBoogeymanManager) {
-            OtherUtils.sendCommandFeedbackQuiet(source, Component.nullToEmpty("§cYou are the Boogeyman."));
+            sendCommandFeedbackQuiet(source, ModifiableText.BOOGEYMAN_IS.get());
         }
 
         bm.messageBoogeyman(boogeyman, self);
@@ -152,32 +157,31 @@ public class BoogeymanCommand extends Command {
         if (bm == null) return -1;
 
         if (!bm.isBoogeyman(self)) {
-            source.sendFailure(Component.nullToEmpty("You are not a Boogeyman"));
+            sendCommandFailure(source, ModifiableText.BOOGEYMAN_ERROR_NOTBOOGEY.get());
             return -1;
         }
         Boogeyman boogeyman = bm.getBoogeyman(self);
         if (boogeyman != null) {
             if (boogeyman.cured) {
-                source.sendFailure(Component.nullToEmpty("You have already been cured"));
+                sendCommandFailure(source, ModifiableText.BOOGEYMAN_ERROR_ALREADY_CURED.get());
                 return -1;
             }
             if (boogeyman.failed) {
-                source.sendFailure(Component.nullToEmpty("You have already failed"));
+                sendCommandFailure(source, ModifiableText.BOOGEYMAN_ERROR_ALREADY_FAILED.get());
                 return -1;
             }
         }
 
         if (!confirm) {
-            source.sendFailure(Component.nullToEmpty("Warning: This will cause you to fail as the Boogeyman"));
-            source.sendFailure(Component.nullToEmpty("Run \"/boogeyman selfFail §lconfirm§r\" to confirm this action."));
+            sendCommandFailure(source, ModifiableText.BOOGEYMAN_SELFFAIL_WARNING.get());
             return -1;
         }
 
-        if (!bm.BOOGEYMAN_ANNOUNCE_OUTCOME) {
-            OtherUtils.sendCommandFeedbackQuiet(source, Component.nullToEmpty("§7Failing as the Boogeyman..."));
+        if (!bm.BOOGEYMAN_ANNOUNCE_OUTCOME.get()) {
+            sendCommandFeedbackQuiet(source, ModifiableText.BOOGEYMAN_SELFFAIL.get());
         }
         else {
-            PlayerUtils.broadcastMessage(TextUtils.format("{}§7 voulentarily failed themselves as the Boogeyman. They have been consumed by the curse.", self));
+            PlayerUtils.broadcastMessage(ModifiableText.BOOGEYMAN_FAIL_SELFFAIL.get(self));
         }
         bm.playerFailBoogeymanManually(self, false);
 
@@ -192,7 +196,7 @@ public class BoogeymanCommand extends Command {
         if (targets.size() == 1) {
             ServerPlayer target = targets.iterator().next();
             if (!bm.isBoogeyman(target)) {
-                source.sendFailure(Component.nullToEmpty("That player is not a Boogeyman"));
+                sendCommandFailure(source, ModifiableText.BOOGEYMAN_ERROR_NOTBOOGEY_OTHER.get());
                 return -1;
             }
         }
@@ -201,12 +205,12 @@ public class BoogeymanCommand extends Command {
             bm.playerFailBoogeymanManually(player, true);
         }
 
-        if (!bm.BOOGEYMAN_ANNOUNCE_OUTCOME) {
+        if (!bm.BOOGEYMAN_ANNOUNCE_OUTCOME.get()) {
             if (targets.size() == 1) {
-                OtherUtils.sendCommandFeedback(source, TextUtils.format("§7Failing Boogeyman for {}§7...", targets.iterator().next()));
+                sendCommandFeedback(source, ModifiableText.BOOGEYMAN_FAIL_OTHER_SINGLE.get(targets.iterator().next()));
             }
             else {
-                OtherUtils.sendCommandFeedback(source, TextUtils.format("§7Failing Boogeyman for {} targets§7...", targets.size()));
+                sendCommandFeedback(source, ModifiableText.BOOGEYMAN_FAIL_OTHER_MULTIPLE.get(targets.size()));
             }
         }
 
@@ -220,7 +224,7 @@ public class BoogeymanCommand extends Command {
         if (targets.size() == 1) {
             ServerPlayer target = targets.iterator().next();
             if (!bm.isBoogeyman(target)) {
-                source.sendFailure(Component.nullToEmpty("That player is not a Boogeyman"));
+                sendCommandFailure(source, ModifiableText.BOOGEYMAN_ERROR_NOTBOOGEY_OTHER.get());
                 return -1;
             }
         }
@@ -230,10 +234,10 @@ public class BoogeymanCommand extends Command {
         }
 
         if (targets.size() == 1) {
-            OtherUtils.sendCommandFeedback(source, TextUtils.format("§7Resetting Boogeyman cure/failure for {}§7...", targets.iterator().next()));
+            sendCommandFeedback(source, ModifiableText.BOOGEYMAN_RESET_SINGLE.get(targets.iterator().next()));
         }
         else {
-            OtherUtils.sendCommandFeedback(source, TextUtils.format("§7Resetting Boogeyman cure/failure for {} targets§7...", targets.size()));
+            sendCommandFeedback(source, ModifiableText.BOOGEYMAN_RESET_MULTIPLE.get(targets.size()));
         }
 
         return 1;
@@ -247,7 +251,7 @@ public class BoogeymanCommand extends Command {
         if (targets.size() == 1) {
             ServerPlayer target = targets.iterator().next();
             if (!bm.isBoogeyman(target)) {
-                source.sendFailure(Component.nullToEmpty("That player is not a Boogeyman"));
+                sendCommandFailure(source, ModifiableText.BOOGEYMAN_ERROR_NOTBOOGEY_OTHER.get());
                 return -1;
             }
         }
@@ -256,12 +260,12 @@ public class BoogeymanCommand extends Command {
             bm.cure(player);
         }
 
-        if (!bm.BOOGEYMAN_ANNOUNCE_OUTCOME) {
+        if (!bm.BOOGEYMAN_ANNOUNCE_OUTCOME.get()) {
             if (targets.size() == 1) {
-                OtherUtils.sendCommandFeedback(source, TextUtils.format("§7Curing {}§7...", targets.iterator().next()));
+                sendCommandFeedback(source, ModifiableText.BOOGEYMAN_CURE_SINGLE.get(targets.iterator().next()));
             }
             else {
-                OtherUtils.sendCommandFeedback(source, TextUtils.format("§7Curing {} targets§7...", targets.size()));
+                sendCommandFeedback(source, ModifiableText.BOOGEYMAN_CURE_MULTIPLE.get(targets.size()));
             }
         }
 
@@ -276,7 +280,7 @@ public class BoogeymanCommand extends Command {
         if (targets.size() == 1) {
             ServerPlayer target = targets.iterator().next();
             if (bm.isBoogeyman(target)) {
-                source.sendFailure(Component.nullToEmpty("That player is already a Boogeyman"));
+                sendCommandFailure(source, ModifiableText.BOOGEYMAN_ERROR_IS.get());
                 return -1;
             }
         }
@@ -287,10 +291,10 @@ public class BoogeymanCommand extends Command {
             }
         }
         if (targets.size() == 1) {
-            OtherUtils.sendCommandFeedback(source, TextUtils.format("{} is now a Boogeyman", targets.iterator().next()));
+            sendCommandFeedback(source, ModifiableText.BOOGEYMAN_ADD_SINGLE.get(targets.iterator().next()));
         }
         else {
-            OtherUtils.sendCommandFeedback(source, TextUtils.format("{} targets are now Boogeymen", targets.size()));
+            sendCommandFeedback(source, ModifiableText.BOOGEYMAN_ADD_MULTIPLE.get(targets.size()));
         }
 
         return 1;
@@ -304,7 +308,7 @@ public class BoogeymanCommand extends Command {
         if (targets.size() == 1) {
             ServerPlayer target = targets.iterator().next();
             if (!bm.isBoogeyman(target)) {
-                source.sendFailure(Component.nullToEmpty("That player is not a Boogeyman"));
+                sendCommandFailure(source, ModifiableText.BOOGEYMAN_ERROR_NOTBOOGEY_OTHER.get());
                 return -1;
             }
         }
@@ -313,11 +317,10 @@ public class BoogeymanCommand extends Command {
             bm.removeBoogeymanManually(player);
         }
         if (targets.size() == 1) {
-            OtherUtils.sendCommandFeedback(source, TextUtils.format("{} is no longer a Boogeyman", targets.iterator().next()));
-
+            sendCommandFeedback(source, ModifiableText.BOOGEYMAN_REMOVE_SINGLE.get(targets.iterator().next()));
         }
         else {
-            OtherUtils.sendCommandFeedback(source, TextUtils.format("{} targets are no longer Boogeymen", targets.size()));
+            sendCommandFeedback(source, ModifiableText.BOOGEYMAN_REMOVE_MULTIPLE.get(targets.size()));
         }
 
         return 1;
@@ -347,9 +350,9 @@ public class BoogeymanCommand extends Command {
         if (curedBoogeymen.isEmpty()) curedBoogeymen.add("§7None");
         if (failedBoogeymen.isEmpty()) failedBoogeymen.add("§7None");
 
-        OtherUtils.sendCommandFeedbackQuiet(source, TextUtils.format("Remaining Boogeymen: {}", allBoogeymen));
-        OtherUtils.sendCommandFeedbackQuiet(source, TextUtils.format("Cured Boogeymen: {}", curedBoogeymen));
-        OtherUtils.sendCommandFeedbackQuiet(source, TextUtils.format("Failed Boogeymen: {}", failedBoogeymen));
+        sendCommandFeedbackQuiet(source, ModifiableText.BOOGEYMAN_LIST_REMAINING.get(allBoogeymen));
+        sendCommandFeedbackQuiet(source, ModifiableText.BOOGEYMAN_LIST_CURED.get(curedBoogeymen));
+        sendCommandFeedbackQuiet(source, ModifiableText.BOOGEYMAN_LIST_FAILED.get(failedBoogeymen));
         return 1;
     }
 
@@ -373,9 +376,9 @@ public class BoogeymanCommand extends Command {
             }
         }
 
-        OtherUtils.sendCommandFeedbackQuiet(source, TextUtils.format("Remaining Boogeymen: {}", allBoogeymen));
-        OtherUtils.sendCommandFeedbackQuiet(source, TextUtils.format("Cured Boogeymen: {}", curedBoogeymen));
-        OtherUtils.sendCommandFeedbackQuiet(source, TextUtils.format("Failed Boogeymen: {}", failedBoogeymen));
+        sendCommandFeedbackQuiet(source, ModifiableText.BOOGEYMAN_LIST_REMAINING.get(allBoogeymen));
+        sendCommandFeedbackQuiet(source, ModifiableText.BOOGEYMAN_LIST_CURED.get(curedBoogeymen));
+        sendCommandFeedbackQuiet(source, ModifiableText.BOOGEYMAN_LIST_FAILED.get(failedBoogeymen));
         return 1;
     }
 
@@ -385,7 +388,7 @@ public class BoogeymanCommand extends Command {
         if (bm == null) return -1;
 
         bm.resetBoogeymen();
-        OtherUtils.sendCommandFeedback(source, Component.nullToEmpty("All Boogeymen have been cleared"));
+        sendCommandFeedback(source, ModifiableText.BOOGEYMAN_CLEAR.get());
         return 1;
     }
 
@@ -394,7 +397,7 @@ public class BoogeymanCommand extends Command {
         BoogeymanManager bm = getBM();
         if (bm == null) return -1;
 
-        OtherUtils.sendCommandFeedback(source, Component.nullToEmpty("§7Choosing random Boogeymen..."));
+        sendCommandFeedback(source, ModifiableText.BOOGEYMAN_RANDOMIZE.get());
 
         bm.resetBoogeymen();
         bm.prepareToChooseBoogeymen();

@@ -1,28 +1,25 @@
 package net.mat0u5.lifeseries.entity.snail.server;
 
+import net.mat0u5.matlib.utils.player.PlayerJoinTracker;
+import net.mat0u5.lifeseries.config.modifiable.ModifiableText;
 import net.mat0u5.lifeseries.entity.PlayerBoundEntity;
 import net.mat0u5.lifeseries.entity.snail.Snail;
-import net.mat0u5.lifeseries.events.Events;
-import net.mat0u5.lifeseries.network.NetworkHandlerServer;
+import net.mat0u5.lifeseries.network.packets.simple.SimplePackets;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.Wildcard;
-import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.WildcardManager;
-import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.Wildcards;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.snails.Snails;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.superpowers.Superpowers;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.superpowers.SuperpowersWildcard;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.trivia.TriviaWildcard;
 import net.mat0u5.lifeseries.seasons.subin.SubInManager;
-import net.mat0u5.lifeseries.utils.enums.PacketNames;
+import net.mat0u5.lifeseries.utils.interfaces.IPlayer;
 import net.mat0u5.lifeseries.utils.other.IdentifierHelper;
 import net.mat0u5.lifeseries.utils.other.OtherUtils;
-import net.mat0u5.lifeseries.utils.world.LevelUtils;
-import net.minecraft.core.SectionPos;
+import net.mat0u5.lifeseries.utils.player.PlayerUtils;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.server.level.TicketType;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.damagesource.DamageTypes;
@@ -30,16 +27,25 @@ import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 
+import static net.mat0u5.lifeseries.LifeSeries.currentSession;
+
+//? if > 1.21.4 <= 1.21.11
+//import net.mat0u5.matlib.utils.world.LevelUtils;
+//? if <= 1.21.11
+//import net.minecraft.server.level.TicketType;
+//? if <= 1.21.4
+//import net.minecraft.world.level.ChunkPos;
+
 @SuppressWarnings("resource")
 public class SnailServerData implements PlayerBoundEntity {
-    public static final ResourceKey<DamageType> SNAIL_DAMAGE = ResourceKey.create(Registries.DAMAGE_TYPE, IdentifierHelper.mod("snail"));
+    public static final ResourceKey<DamageType> SNAIL_DAMAGE = ResourceKey.create(Registries.DAMAGE_TYPE, IdentifierHelper.lifeseries("snail"));
     public final Snail snail;
 
     public SnailServerData(Snail snail) {
@@ -53,7 +59,7 @@ public class SnailServerData implements PlayerBoundEntity {
         resetAirPacket();
         updateSnailName();
         updateSkin(player);
-        snail.setBoundPlayerDead(player.ls$isDead());
+        snail.setBoundPlayerDead(((IPlayer) player).ls$isDead());
     }
 
     @Override
@@ -74,7 +80,7 @@ public class SnailServerData implements PlayerBoundEntity {
         if (player.isCreative()) return false;
         if (!player.isAlive()) return false;
         if (getPlayerPos() == null) return false;
-        if (Events.joiningPlayers.contains(player.getUUID())) return false;
+        if (PlayerJoinTracker.isCurrentlyJoining(player.getUUID())) return false;
         if (player.isSpectator() && !SuperpowersWildcard.hasActivatedPower(player, Superpowers.ASTRAL_PROJECTION)) return false;
         return true;
     }
@@ -106,16 +112,24 @@ public class SnailServerData implements PlayerBoundEntity {
         if (snail.tickCount % 20 == 0) {
             updateSnailName();
             if (boundPlayer != null) {
-                snail.setBoundPlayerDead(boundPlayer.ls$isDead());
+                snail.setBoundPlayerDead(((IPlayer) boundPlayer).ls$isDead());
             }
         }
 
         if (boundEntity != null && shouldPathfind() && snail.getBoundingBox().inflate(0.05).intersects(boundEntity.getBoundingBox())) {
             killBoundEntity(boundEntity);
         }
+        else if (Snail.KILL_ANY_PLAYER.get()) {
+            for (ServerPlayer player : PlayerUtils.getAllFunctioningPlayers()) {
+                if (player == null || player.isSpectator() || player.isCreative()) continue;
+                if (snail.getBoundingBox().inflate(0.05).intersects(player.getBoundingBox())) {
+                    killBoundEntity(player);
+                }
+            }
+        }
 
         if (boundPlayer != null && boundEntity != null) {
-            if (Snail.SHOULD_DROWN_PLAYER && !snail.isFromTrivia()) {
+            if (Snail.SHOULD_DROWN_PLAYER.get() && !snail.isFromTrivia()) {
                 int currentAir = snail.getAirSupply();
                 if (boundEntity.hasEffect(MobEffects.WATER_BREATHING)) {
                     currentAir = snail.getMaxAirSupply();
@@ -131,27 +145,39 @@ public class SnailServerData implements PlayerBoundEntity {
         handleHighVelocity();
         chunkLoading();
         snail.sounds.playSounds();
-        if (!Snail.ALLOW_POTION_EFFECTS) {
+        if (!Snail.ALLOW_POTION_EFFECTS.get()) {
             snail.removeAllEffects();
         }
     }
 
     public boolean despawnChecks() {
         ServerPlayer player = getBoundPlayer();
-        if (player == null || (player.isSpectator() && player.ls$isDead())) {
+        if (player == null || (player.isSpectator() && ((IPlayer) player).ls$isDead())) {
             despawnPlayerChecks++;
         }
         else {
             despawnPlayerChecks = 0;
         }
 
-        if (despawnPlayerChecks > 200) {
+        if (player != null && ((IPlayer) player).ls$isOnLastLife(false) && !Snails.WILDCARD_SNAILS_RED_LIVES.get()) {
+            despawn();
+            return true;
+        }
+
+        if (despawnPlayerChecks > 100) {
             despawn();
             return true;
         }
         if (snail.tickCount % 10 == 0) {
             if (!snail.isFromTrivia()) {
-                if (!Snails.snails.containsValue(snail) || !WildcardManager.isActiveWildcard(Wildcards.SNAILS)) {
+                boolean foundMatch = false;
+                for (List<Snail> snailList : Snails.snails.values()) {
+                    if (snailList.contains(snail)) {
+                        foundMatch = true;
+                        break;
+                    }
+                }
+                if (!foundMatch) {
                     despawn();
                     return true;
                 }
@@ -168,7 +194,7 @@ public class SnailServerData implements PlayerBoundEntity {
 
     public boolean isNerfed() {
         if (snail.isFromTrivia()) return true;
-        if (WildcardManager.FINALE) return true;
+        if (currentSession.isFinale()) return true;
         return Wildcard.isFinale();
     }
 
@@ -181,28 +207,32 @@ public class SnailServerData implements PlayerBoundEntity {
     public void chunkLoading() {
         if (snail.level() instanceof ServerLevel level) {
             //? if <= 1.21.4 {
-            /*level.getChunkSource().addRegionTicket(TicketType.PORTAL, new ChunkPos(snail.blockPosition()), 2, snail.blockPosition());
-            *///?} else if <= 1.21.11 {
-            level.getChunkSource().addTicketWithRadius(TicketType.PORTAL, LevelUtils.chunkPosFromBlockPos(snail.blockPosition()), 2);
+            //level.getChunkSource().addRegionTicket(TicketType.PORTAL, new ChunkPos(snail.blockPosition()), 2, snail.blockPosition());
+            //?} else if <= 1.21.11 {
+            //level.getChunkSource().addTicketWithRadius(TicketType.PORTAL, LevelUtils.chunkPosFromBlockPos(snail.blockPosition()), 2);
             //?}
         }
     }
 
     public void despawn() {
         resetAirPacket();
-        if (boundPlayerUUID != null) {
-            TriviaWildcard.bots.remove(boundPlayerUUID);
+        if (boundPlayerUUID != null && snail.isFromTrivia()) {
+            TriviaWildcard.snails.remove(boundPlayerUUID);
         }
         snail.pathfinding.cleanup();
 
         if (snail.level() instanceof ServerLevel level) {
             //? if <= 1.21 {
-            /*snail.kill();
-            *///?} else {
+            //snail.kill();
+            //?} else {
             snail.kill(level);
              //?}
         }
         snail.discard();
+
+        if (boundPlayerUUID != null && !snail.isFromTrivia() && Snails.snails.containsKey(boundPlayerUUID)) {
+            Snails.snails.get(boundPlayerUUID).remove(snail);
+        }
     }
 
     public void resetAirPacket() {
@@ -213,7 +243,7 @@ public class SnailServerData implements PlayerBoundEntity {
     }
 
     public void sendAirPacket(ServerPlayer player, int amount) {
-        NetworkHandlerServer.sendNumberPacket(player, PacketNames.SNAIL_AIR, amount);
+        SimplePackets.SNAIL_AIR.sendToClient(amount, player);
     }
 
     public void handleHighVelocity() {
@@ -267,7 +297,7 @@ public class SnailServerData implements PlayerBoundEntity {
     }
 
     public Component getDefaultName() {
-        if (snail.isFromTrivia()) return Component.nullToEmpty("VHSnail");
+        if (snail.isFromTrivia()) return ModifiableText.WILDLIFE_SNAIL_TRIVIA_SNAIL_NAME.get();
         if (snailName == null) return snail.getType().getDescription();
         if (snailName.getString().isEmpty()) return snail.getType().getDescription();
         return snailName;

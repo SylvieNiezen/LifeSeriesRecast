@@ -1,10 +1,15 @@
 package net.mat0u5.lifeseries.seasons.season.wildlife.wildcards;
 
+import net.mat0u5.lifeseries.config.modifiable.ModifiableSound;
+import net.mat0u5.lifeseries.config.modifiable.ModifiableText;
 import net.mat0u5.lifeseries.entity.triviabot.server.trivia.WildLifeTriviaHandler;
-import net.mat0u5.lifeseries.network.NetworkHandlerServer;
+import net.mat0u5.lifeseries.network.LifeSeriesNetworkHandlerServer;
+import net.mat0u5.lifeseries.network.packets.simple.SimplePackets;
 import net.mat0u5.lifeseries.seasons.season.wildlife.WildLife;
+import net.mat0u5.lifeseries.seasons.season.wildlife.WildLifeConfig;
 import net.mat0u5.lifeseries.seasons.season.wildlife.morph.MorphManager;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.*;
+import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.snails.PreBuiltSnailSkins;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.superpowers.Superpower;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.superpowers.SuperpowersWildcard;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.superpowers.superpower.AstralProjection;
@@ -12,51 +17,31 @@ import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.superpow
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.superpowers.superpower.PlayerDisguise;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.superpowers.superpower.TimeControl;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.trivia.TriviaWildcard;
-import net.mat0u5.lifeseries.seasons.session.SessionAction;
-import net.mat0u5.lifeseries.utils.enums.PacketNames;
+import net.mat0u5.lifeseries.utils.interfaces.IPlayer;
 import net.mat0u5.lifeseries.utils.other.TaskScheduler;
-import net.mat0u5.lifeseries.utils.other.TextUtils;
-import net.mat0u5.lifeseries.utils.other.Time;
 import net.mat0u5.lifeseries.utils.player.PlayerUtils;
 import net.mat0u5.lifeseries.utils.world.DatapackIntegration;
-import net.minecraft.ChatFormatting;
+import net.mat0u5.matlib.config.entry.ConfigRef;
+import net.mat0u5.matlib.utils.player.PlayerListReference;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.effect.MobEffects;
+
 import java.util.*;
-import static net.mat0u5.lifeseries.Main.*;
+import java.util.concurrent.ConcurrentHashMap;
+
+import static net.mat0u5.lifeseries.LifeSeries.currentSeason;
+import static net.mat0u5.lifeseries.LifeSeries.currentSession;
+import static net.mat0u5.matlib.MatLib.server;
+
 //? if >= 1.21.2
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.superpowers.superpower.CreakingPower;
 
 public class WildcardManager {
-    public static final Map<Wildcards, Wildcard> activeWildcards = new HashMap<>();
+    public static final Map<Wildcards, Wildcard> activeWildcards = new ConcurrentHashMap<>();
     public static final Random rnd = new Random();
-    public static double ACTIVATE_WILDCARD_MINUTE = 2.5;
-    public static boolean FINALE = false;
-
-    public static void addSessionActions() {
-        currentSession.addSessionActionIfTime(
-                new SessionAction(Time.minutes(ACTIVATE_WILDCARD_MINUTE-2)) {
-                    @Override
-                    public void trigger() {
-                        if (activeWildcards.isEmpty()) {
-                            PlayerUtils.broadcastMessage(Component.literal("A Wildcard will be activated in 2 minutes!").withStyle(ChatFormatting.GRAY));
-                        }
-                    }
-                }
-        );
-        currentSession.addSessionAction(
-            new SessionAction(Time.minutes(ACTIVATE_WILDCARD_MINUTE), "Activate Wildcard") {
-                @Override
-                public void trigger() {
-                    if (activeWildcards.isEmpty()) {
-                        activateWildcards();
-                    }
-                }
-            }
-        );
-    }
+    public static final ConfigRef<Double> ACTIVATE_WILDCARD_MINUTE = ConfigRef.of(() -> WildLifeConfig.get().ACTIVATE_WILDCARD_MINUTE);
+    public static final ConfigRef<Boolean> INSTANTLY_ACTIVATE_WILDCARDS = ConfigRef.of(() -> WildLifeConfig.get().INSTANTLY_ACTIVATE_WILDCARDS);
 
     public static Wildcards chosenWildcard = null;
 
@@ -66,8 +51,7 @@ public class WildcardManager {
     }
 
     public static void chosenWildcard(Wildcards wildcard) {
-        PlayerUtils.broadcastMessageToAdmins(TextUtils.format("The {} wildcard has been selected for this session.", wildcard));
-        PlayerUtils.broadcastMessageToAdmins(Component.nullToEmpty("§7Use the §f'/wildcard choose' §7 command if you want to change it."));
+        PlayerUtils.broadcastMessageToAdmins(ModifiableText.WILDLIFE_WILDCARD_CHOOSE.get(wildcard));
         WildcardManager.chosenWildcard = wildcard;
     }
 
@@ -76,7 +60,9 @@ public class WildcardManager {
             activeWildcards.put(chosenWildcard, chosenWildcard.getInstance());
             return;
         }
-        Wildcards wildcard = Wildcards.getWildcards().get(rnd.nextInt(Wildcards.getWildcards().size()));
+        List<Wildcards> wildcards = Wildcards.getWildcards();
+        wildcards.remove(Wildcards.EMPTY);
+        Wildcards wildcard = wildcards.get(rnd.nextInt(wildcards.size()));
         activeWildcards.put(wildcard, wildcard.getInstance());
     }
 
@@ -106,17 +92,19 @@ public class WildcardManager {
         });
 
         MorphManager.resetMorph(player);
+        PreBuiltSnailSkins.onPlayerJoin(player);
     }
 
     public static void onPlayerFinishJoining(ServerPlayer player) {
-        if (isActiveWildcard(Wildcards.SUPERPOWERS) && !SuperpowersWildcard.hasPower(player) && player.ls$isAlive()) {
+        if (isActiveWildcard(Wildcards.SUPERPOWERS) && !SuperpowersWildcard.hasPower(player) && ((IPlayer) player).ls$isAlive()) {
             SuperpowersWildcard.rollRandomSuperpowers(new ArrayList<>(List.of(player)));
         }
     }
 
     public static void activateWildcards() {
-        showDots();
-        TaskScheduler.scheduleTask(90, () -> {
+        int delay = INSTANTLY_ACTIVATE_WILDCARDS.get() ? 0 : 90;
+        if (!INSTANTLY_ACTIVATE_WILDCARDS.get()) showDots();
+        TaskScheduler.scheduleTask(delay, () -> {
             if (activeWildcards.isEmpty()) {
                 chooseRandomWildcard();
             }
@@ -124,49 +112,86 @@ public class WildcardManager {
                 if (wildcard.active) continue;
                 wildcard.activate();
             }
-            showCryptTitle("A wildcard is active!");
+            showCryptTitle(ModifiableText.WILDLIFE_WILDCARD_ACTIVATE_CRYPT_TITLE.get());
         });
-        TaskScheduler.scheduleTask(92, NetworkHandlerServer::sendUpdatePackets);
+        TaskScheduler.scheduleTask(delay+2, LifeSeriesNetworkHandlerServer::sendUpdatePackets);
     }
 
     public static void fadedWildcard() {
-        PlayerUtils.broadcastMessage(Component.nullToEmpty("§7A Wildcard has faded..."));
-        PlayerUtils.playSoundToPlayers(PlayerUtils.getAllPlayers(), SoundEvents.BEACON_DEACTIVATE);
+        PlayerUtils.broadcastMessage(ModifiableText.WILDLIFE_WILDCARD_FADED.get());
+        ModifiableSound.WILDLIFE_WILDCARD_FADE.broadcast();
     }
 
     public static void showDots() {
         List<ServerPlayer> players = PlayerUtils.getAllPlayers();
-        PlayerUtils.playSoundToPlayers(players, SoundEvents.NOTE_BLOCK_DIDGERIDOO.value(), 0.4f, 1);
-        PlayerUtils.sendTitleToPlayers(players, Component.literal("§a§l,"),0,40,0);
+        ModifiableSound.WILDLIFE_WILDCARD_DOTS_1.broadcast(0.4f, 1);
+        PlayerUtils.sendTitleToPlayers(players, ModifiableText.WILDLIFE_WILDCARD_DOTS_1.get(),0,40,0);
+        PlayerListReference ref = PlayerListReference.of(players);
         TaskScheduler.scheduleTask(30, () -> {
-            PlayerUtils.playSoundToPlayers(players, SoundEvents.NOTE_BLOCK_DIDGERIDOO.value(), 0.4f, 1);
-            PlayerUtils.sendTitleToPlayers(players, Component.literal("§a§l, §e§l,"),0,40,0);
+            var listNew = ref.get();
+            ModifiableSound.WILDLIFE_WILDCARD_DOTS_2.broadcast(0.4f, 1);
+            PlayerUtils.sendTitleToPlayers(listNew, ModifiableText.WILDLIFE_WILDCARD_DOTS_2.get(),0,40,0);
         });
         TaskScheduler.scheduleTask(60, () -> {
-            PlayerUtils.playSoundToPlayers(players, SoundEvents.NOTE_BLOCK_DIDGERIDOO.value(), 0.4f, 1);
-            PlayerUtils.sendTitleToPlayers(players, Component.literal("§a§l, §e§l, §c§l,"),0,40,0);
+            var listNew = ref.get();
+            ModifiableSound.WILDLIFE_WILDCARD_DOTS_3.broadcast(0.4f, 1);
+            PlayerUtils.sendTitleToPlayers(listNew, ModifiableText.WILDLIFE_WILDCARD_DOTS_3.get(),0,40,0);
         });
     }
 
-    public static void showCryptTitle(String text) {
-        PlayerUtils.playSoundToPlayers(PlayerUtils.getAllPlayers(), SoundEvents.ZOMBIE_VILLAGER_CURE, 0.2f, 1);
-        String colorCrypt = "§r§6§l§k";
-        String colorNormal = "§r§6§l";
+    public static void showCryptTitle(Component component) {
+        if (component.getString().isEmpty()) return;
+        ModifiableSound.WILDLIFE_WILDCARD_TITLE.broadcast(0.2f, 1);
+        String textRaw = component.getString();
+        String textClean = "";
+        String text = "";
+        int charsBeforeColor = 0;
+        char lastColor = '6';
+        for (int i = 0; i < textRaw.length(); i++) {
+            char ch = textRaw.charAt(i);
+            if (ch == '§') {
+                charsBeforeColor = 2;
+                if ((i+1) < textRaw.length()) {
+                    lastColor = textRaw.charAt(i+1);
+                }
+            }
+            else if (charsBeforeColor == 0) {
+                text += "§" + lastColor;
+            }
+            else {
+                charsBeforeColor--;
+            }
+            if (charsBeforeColor == 0) {
+                textClean += ch;
+            }
+            text += ch;
+        }
 
         List<Integer> encryptedIndexes = new ArrayList<>();
-        for (int i = 0; i < text.length(); i++) {
+        for (int i = 0; i < textClean.length(); i++) {
             encryptedIndexes.add(i);
         }
 
-        for (int i = 0; i < text.length(); i++) {
+        for (int i = 0; i < textClean.length(); i++) {
             if (!encryptedIndexes.isEmpty()) {
                 encryptedIndexes.remove(rnd.nextInt(encryptedIndexes.size()));
             }
 
             StringBuilder result = new StringBuilder();
-            for (int j = 0; j < text.length(); j++) {
-                result.append(encryptedIndexes.contains(j) ? colorCrypt : colorNormal);
-                result.append(text.charAt(j));
+            for (int j = 0; j < textClean.length(); j++) {
+                boolean encrypted = encryptedIndexes.contains(j);
+                result.append("§r");
+                if (j*3+2 < text.length()) {
+                    result.append("§"+text.charAt(j*3+1));
+                }
+                result.append("§l");
+                if (encrypted) {
+                    result.append("§k");
+                }
+                if (j*3+2 < text.length()) {
+                    char ch = text.charAt(j*3+2);
+                    result.append(ch);
+                }
             }
 
             TaskScheduler.scheduleTask((i + 1) * 4, () -> PlayerUtils.sendTitleToPlayers(PlayerUtils.getAllPlayers(), Component.literal(String.valueOf(result)), 0, 30, 20));
@@ -175,7 +200,8 @@ public class WildcardManager {
 
     private static final List<String> allColorCodes = List.of("6","9","a","b","c","d","e");
     public static void showRainbowCryptTitle(String text) {
-        PlayerUtils.playSoundToPlayers(PlayerUtils.getAllPlayers(), SoundEvents.ZOMBIE_VILLAGER_CURE, 0.2f, 1);
+        if (text.isEmpty()) return;
+        ModifiableSound.WILDLIFE_WILDCARD_TITLE.broadcast(0.2f, 1);
         String colorCrypt = "§r§_§l§k";
         String colorNormal = "§r§_§l";
 
@@ -228,7 +254,7 @@ public class WildcardManager {
 
         for (UUID uuid : WildLifeTriviaHandler.cursedSliding) {
             ServerPlayer player = PlayerUtils.getPlayer(uuid);
-            NetworkHandlerServer.sendLongPacket(player, PacketNames.CURSE_SLIDING, System.currentTimeMillis());
+            SimplePackets.CURSE_SLIDING.sendToClient(System.currentTimeMillis(), player);
         }
     }
 
@@ -240,15 +266,17 @@ public class WildcardManager {
     }
 
     public static void onSessionStart() {
-        if (chosenWildcard == null && activeWildcards.isEmpty()) {
+        if (currentSession.isFinale()) {
+            chosenWildcard = Wildcards.CALLBACK;
+        }
+        else if (chosenWildcard == null && activeWildcards.isEmpty()) {
             for (ServerPlayer player : PlayerUtils.getAdminPlayers()) {
-                NetworkHandlerServer.sendStringPacket(player, PacketNames.SELECT_WILDCARDS, "true");
+                SimplePackets.SELECT_WILDCARDS.sendToClient(player);
             }
         }
     }
 
     public static void onSessionEnd() {
-        FINALE = false;
         if (!activeWildcards.isEmpty()) {
             fadedWildcard();
         }
@@ -264,7 +292,7 @@ public class WildcardManager {
         activeWildcards.clear();
         DatapackIntegration.initWildcards();
         SuperpowersWildcard.resetAllSuperpowers();
-        NetworkHandlerServer.sendUpdatePackets();
+        LifeSeriesNetworkHandlerServer.sendUpdatePackets();
         chosenWildcard = null;
     }
 

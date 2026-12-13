@@ -1,31 +1,31 @@
 package net.mat0u5.lifeseries.seasons.season.limitedlife;
 
+import net.mat0u5.lifeseries.config.modifiable.ModifiableSound;
+import net.mat0u5.lifeseries.config.modifiable.ModifiableText;
 import net.mat0u5.lifeseries.seasons.boogeyman.Boogeyman;
 import net.mat0u5.lifeseries.seasons.boogeyman.BoogeymanManager;
 import net.mat0u5.lifeseries.seasons.boogeyman.advanceddeaths.AdvancedDeathsManager;
-import net.mat0u5.lifeseries.seasons.other.LivesManager;
-import net.mat0u5.lifeseries.utils.other.IdentifierHelper;
-import net.mat0u5.lifeseries.utils.other.TextUtils;
+import net.mat0u5.lifeseries.seasons.util.LivesManager;
+import net.mat0u5.lifeseries.utils.interfaces.IPlayer;
 import net.mat0u5.lifeseries.utils.player.PlayerUtils;
-import net.mat0u5.lifeseries.utils.player.ScoreboardUtils;
 import net.mat0u5.lifeseries.utils.world.DatapackIntegration;
+import net.mat0u5.matlib.utils.player.ScoreboardUtils;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvent;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 
-import static net.mat0u5.lifeseries.Main.livesManager;
-import static net.mat0u5.lifeseries.Main.server;
+import static net.mat0u5.lifeseries.LifeSeries.livesManager;
+import static net.mat0u5.matlib.MatLib.server;
 
 public class LimitedLifeBoogeymanManager extends BoogeymanManager {
 
     @Override
     public void sessionEnd() {
-        if (!BOOGEYMAN_ENABLED) return;
+        if (!BOOGEYMAN_ENABLED.get()) return;
         if (server == null) return;
         for (Boogeyman boogeyman : new ArrayList<>(boogeymen)) {
             if (boogeyman.died) continue;
@@ -35,12 +35,12 @@ public class LimitedLifeBoogeymanManager extends BoogeymanManager {
                 if (player == null) {
                     Integer currentLives = ScoreboardUtils.getScore(boogeyman.name, LivesManager.SCOREBOARD_NAME);
                     if (currentLives == null) continue;
-                    if (currentLives <= LimitedLifeLivesManager.RED_TIME) continue;
-
-                    if (BOOGEYMAN_ANNOUNCE_OUTCOME) {
-                        PlayerUtils.broadcastMessage(TextUtils.format("{}§7 failed to kill a player while being the §cBoogeyman§7. Their time has been dropped to the next color.", boogeyman.name));
+                    if (currentLives <= LimitedLifeLivesManager.RED_TIME.get()) continue;
+                    Integer setLives = LimitedLife.getNextLivesColorLives(currentLives);
+                    if (BOOGEYMAN_ANNOUNCE_OUTCOME.get()) {
+                        PlayerUtils.broadcastMessage(ModifiableText.BOOGEYMAN_FAIL.get(boogeyman.name, livesManager.getFormattedLives(setLives)));
                     }
-                    ScoreboardUtils.setScore(boogeyman.name, LivesManager.SCOREBOARD_NAME, LimitedLife.getNextLivesColorLives(currentLives));
+                    if (!livesManager.LIVES_SYSTEM_DISABLED.get()) ScoreboardUtils.setScore(boogeyman.name, LivesManager.SCOREBOARD_NAME, setLives);
                     continue;
                 }
                 playerFailBoogeyman(player, true);
@@ -49,10 +49,10 @@ public class LimitedLifeBoogeymanManager extends BoogeymanManager {
     }
     @Override
     public boolean playerFailBoogeyman(ServerPlayer player, boolean sendMessage) {
-        if (!BOOGEYMAN_ENABLED) return false;
+        if (!BOOGEYMAN_ENABLED.get()) return false;
         Boogeyman boogeyman = getBoogeyman(player);
-        if (boogeymen == null) return false;
-        if (player.ls$isDead()) return false;
+        if (boogeyman == null) return false;
+        if (((IPlayer) player).ls$isDead()) return false;
 
         player.removeTag("boogeyman_cured");
         player.addTag("boogeyman_failed");
@@ -60,19 +60,20 @@ public class LimitedLifeBoogeymanManager extends BoogeymanManager {
         if (boogeyman.failed) return false;
         boogeyman.failed = true;
 
-        boolean canChangeLives = player.ls$isAlive() && !player.ls$isOnLastLife(true);
+        boolean canChangeLives = ((IPlayer) player).ls$isAlive() && !((IPlayer) player).ls$isOnLastLife(true);
 
-        Integer currentLives = player.ls$getLives();
+        Integer currentLives = ((IPlayer) player).ls$getLives();
         if (currentLives == null) return false;
         Integer setToLives = LimitedLife.getNextLivesColorLives(currentLives);
         if (setToLives == null) return false;
 
         DatapackIntegration.EVENT_BOOGEYMAN_FAIL_REWARD.trigger(new DatapackIntegration.Events.MacroEntry("Player", player.getScoreboardName()));
         if (!DatapackIntegration.EVENT_BOOGEYMAN_FAIL_REWARD.isCanceled()) {
-            if (BOOGEYMAN_ADVANCED_DEATHS) {
-                PlayerUtils.sendTitle(player,Component.nullToEmpty("§cThe curse consumes you.."), 20, 30, 20);
-                if (BOOGEYMAN_ANNOUNCE_OUTCOME && sendMessage) {
-                    PlayerUtils.broadcastMessage(TextUtils.format("{}§7 failed to kill a player while being the §cBoogeyman§7. They have been consumed by the curse.", player));
+            if (BOOGEYMAN_ADVANCED_DEATHS.get()) {
+
+                PlayerUtils.sendTitle(player, ModifiableText.BOOGEYMAN_FAIL_ADVANCEDDEATH_NOTIFY_TITLE.get(), 20, 30, 20);
+                if (BOOGEYMAN_ANNOUNCE_OUTCOME.get() && sendMessage) {
+                    PlayerUtils.broadcastMessage(ModifiableText.BOOGEYMAN_FAIL_ADVANCEDDEATH.get(player));
                 }
                 if (canChangeLives) {
                     AdvancedDeathsManager.setPlayerLives(player, setToLives);
@@ -80,14 +81,14 @@ public class LimitedLifeBoogeymanManager extends BoogeymanManager {
             }
             else {
                 if (canChangeLives) {
-                    player.ls$setLives(setToLives);
+                    ((IPlayer) player).ls$setLives(setToLives);
                 }
                 Component setTo = livesManager.getFormattedLives(player);
 
-                PlayerUtils.sendTitle(player,Component.nullToEmpty("§cYou have failed."), 20, 30, 20);
-                PlayerUtils.playSoundToPlayer(player, SoundEvent.createVariableRangeEvent(IdentifierHelper.vanilla("lastlife_boogeyman_fail")));
-                if (BOOGEYMAN_ANNOUNCE_OUTCOME && sendMessage) {
-                    PlayerUtils.broadcastMessage(TextUtils.format("{}§7 failed to kill a player while being the §cBoogeyman§7. Their time has been dropped to {}", player, setTo));
+                PlayerUtils.sendTitle(player, ModifiableText.BOOGEYMAN_FAIL_NOTIFY_TITLE.get(), 20, 30, 20);
+                ModifiableSound.BOOGEYMAN_FAIL.play(player);
+                if (BOOGEYMAN_ANNOUNCE_OUTCOME.get() && sendMessage) {
+                    PlayerUtils.broadcastMessage(ModifiableText.BOOGEYMAN_FAIL.get(player, setTo));
                 }
             }
         }

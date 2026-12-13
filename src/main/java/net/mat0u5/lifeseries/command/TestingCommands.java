@@ -2,25 +2,19 @@ package net.mat0u5.lifeseries.command;
 
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
-import net.mat0u5.lifeseries.command.manager.Command;
-import net.mat0u5.lifeseries.network.NetworkHandlerServer;
-import net.mat0u5.lifeseries.utils.enums.PacketNames;
+import net.mat0u5.lifeseries.command.manager.CustomCommand;
+import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.trivia.TriviaWildcard;
 import net.mat0u5.lifeseries.utils.other.OtherUtils;
-import net.mat0u5.lifeseries.utils.other.TextUtils;
-import net.mat0u5.lifeseries.utils.other.WeightedRandomizer;
-import net.mat0u5.lifeseries.utils.player.PermissionManager;
+import net.mat0u5.lifeseries.utils.other.TaskScheduler;
 import net.mat0u5.lifeseries.utils.player.PlayerUtils;
 import net.mat0u5.lifeseries.utils.versions.VersionControl;
-import net.mat0u5.lifeseries.utils.world.DatapackIntegration;
+import net.mat0u5.matlib.utils.other.TextUtils;
+import net.mat0u5.matlib.utils.player.PermissionManager;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 
-import java.util.List;
-
-import static net.mat0u5.lifeseries.Main.server;
-
-public class TestingCommands extends Command {
+public class TestingCommands extends CustomCommand {
 
     @Override
     public boolean isAllowed() {
@@ -65,7 +59,9 @@ public class TestingCommands extends Command {
         ServerPlayer player = source.getPlayer();
         if (player == null) return -1;
 
-        NetworkHandlerServer.sendStringPackets(PacketNames.TRIVIA_ALL_WRONG, "");
+        TaskScheduler.schedulePriorityTask(1, () -> {
+            TriviaWildcard.spawnBotFor(player);
+        });
 
         return 1;
     }
@@ -75,12 +71,6 @@ public class TestingCommands extends Command {
         ServerPlayer player = source.getPlayer();
         if (player == null) return -1;
 
-        DatapackIntegration.EVENT_PLAYER_LEAVE.trigger(List.of(
-                new DatapackIntegration.Events.MacroEntry("Player", player.getScoreboardName()),
-                new DatapackIntegration.Events.MacroEntry("PosX", String.valueOf(player.blockPosition().getX())),
-                new DatapackIntegration.Events.MacroEntry("PosY", String.valueOf(player.blockPosition().getY())),
-                new DatapackIntegration.Events.MacroEntry("PosZ", String.valueOf(player.blockPosition().getZ()))
-        ));
 
         return 1;
     }
@@ -90,8 +80,8 @@ public class TestingCommands extends Command {
         ServerPlayer player = source.getPlayer();
         if (player == null) return -1;
 
-        OtherUtils.sendCommandFeedbackQuiet(source, Component.nullToEmpty("Test Command 2"));
-        OtherUtils.sendCommandFeedbackQuiet(source, TextUtils.format("Test: {}", PlayerUtils.getAllPlayers()));
+        sendCommandFeedbackQuiet(source, Component.nullToEmpty("Test Command 2"));
+        sendCommandFeedbackQuiet(source, TextUtils.format("Test: {}", PlayerUtils.getAllPlayers()));
 
         return 1;
     }
@@ -101,20 +91,7 @@ public class TestingCommands extends Command {
         ServerPlayer player = source.getPlayer();
         if (player == null) return -1;
 
-        OtherUtils.sendCommandFeedbackQuiet(source, Component.nullToEmpty("Test Command 3"));
-
-        System.out.println("=== Original Example: Range 0-9, Lives 1-3 ===");
-        WeightedRandomizer randomizer = new WeightedRandomizer();
-
-        randomizer.testDistribution(0, 9, 1, 4, 1.5);
-
-        // Test different example: Range 1-100 with 1-5 difficulty levels
-        System.out.println("\n=== Different Example: Range 1-100, Difficulty 1-5 ===");
-        randomizer.testDistribution(1, 100, 1, 5, 1);
-
-        // Test edge case: Range 0-1 with 1-2 states
-        System.out.println("\n=== Edge Case: Range 0-1, States 1-2 ===");
-        randomizer.testDistribution(0, 1, 1, 2, 1);
+        sendCommandFeedbackQuiet(source, Component.nullToEmpty("Test Command 3"));
 
         return 1;
     }

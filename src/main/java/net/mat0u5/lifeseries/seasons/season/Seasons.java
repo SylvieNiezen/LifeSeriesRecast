@@ -12,15 +12,10 @@ import net.mat0u5.lifeseries.seasons.season.thirdlife.ThirdLife;
 import net.mat0u5.lifeseries.seasons.season.unassigned.UnassignedSeason;
 import net.mat0u5.lifeseries.seasons.season.wildlife.WildLife;
 import net.mat0u5.lifeseries.utils.other.IdentifierHelper;
+import net.minecraft.resources.Identifier;
 
 import java.util.ArrayList;
 import java.util.List;
-
-//? if <= 1.21.9 {
-/*import net.minecraft.resources.ResourceLocation;
- *///?} else {
-import net.minecraft.resources.Identifier;
-//?}
 
 public enum Seasons {
     UNASSIGNED("Unassigned", "unassigned"),
@@ -68,18 +63,38 @@ public enum Seasons {
         return new UnassignedSeason();
     }
 
-    //? if <= 1.21.9 {
-    /*public ResourceLocation getLogo() {
-    *///?} else {
     public Identifier getLogo() {
-    //?}
-        return IdentifierHelper.mod("textures/gui/" + this.getId() + ".png");
+        return IdentifierHelper.lifeseries("textures/gui/" + this.getId() + ".png");
     }
 
     public boolean requiresClient() {
         if (this == WILD_LIFE) return true;
         if (this == NICE_LIFE) return true;
         return false;
+    }
+
+    public boolean isSpecial() {
+        if (this == REAL_LIFE) return true;
+        if (this == SIMPLE_LIFE) return true;
+        return false;
+    }
+
+    public int getIndex() {
+        if (this == UNASSIGNED) return 0;
+
+        int index = 0;
+        for (Seasons season : getSeasons()) {
+            if (season.isSpecial() != this.isSpecial()) continue;
+
+            if (this.isSpecial()) {
+                index--;
+            }
+            else {
+                index++;
+            }
+            if (season == this) break;
+        }
+        return index;
     }
 
     public static Seasons getSeasonFromStringName(String name) {
@@ -97,8 +112,10 @@ public enum Seasons {
         return allSeasons;
     }
 
-    public static List<Seasons> getAprilFoolsSeasons() {
-        return new ArrayList<>(List.of(REAL_LIFE, SIMPLE_LIFE));
+    public static List<Seasons> getSpecialSeasons() {
+        List<Seasons> allSeasons = new ArrayList<>(List.of(Seasons.values()));
+        allSeasons.removeIf(season -> !season.isSpecial());
+        return allSeasons;
     }
 
     public static List<String> getSeasonIds() {

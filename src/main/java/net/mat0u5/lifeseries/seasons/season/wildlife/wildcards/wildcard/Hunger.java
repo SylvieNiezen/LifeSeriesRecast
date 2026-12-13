@@ -1,19 +1,22 @@
 package net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard;
 
-import net.mat0u5.lifeseries.network.NetworkHandlerServer;
+import net.mat0u5.lifeseries.seasons.season.wildlife.WildLifeConfig;
+import net.mat0u5.matlib.config.entry.ConfigRef;
+import net.mat0u5.lifeseries.config.modifiable.ModifiableSound;
+import net.mat0u5.lifeseries.config.modifiable.ModifiableText;
+import net.mat0u5.lifeseries.network.LifeSeriesNetworkHandlerServer;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.Wildcard;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.WildcardManager;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.Wildcards;
 import net.mat0u5.lifeseries.seasons.session.SessionTranscript;
-import net.mat0u5.lifeseries.utils.other.IdentifierHelper;
 import net.mat0u5.lifeseries.utils.other.OtherUtils;
+import net.mat0u5.matlib.utils.other.RegistryUtils;
 import net.mat0u5.lifeseries.utils.other.TaskScheduler;
-import net.mat0u5.lifeseries.utils.other.Time;
+import net.mat0u5.matlib.utils.other.Time;
+import net.mat0u5.matlib.utils.player.PlayerListReference;
 import net.mat0u5.lifeseries.utils.player.PlayerUtils;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
@@ -27,9 +30,12 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Random;
 
-import static net.mat0u5.lifeseries.Main.currentSession;
+import static net.mat0u5.lifeseries.LifeSeries.currentSession;
 
 //? if >= 1.20.5 {
 import net.minecraft.core.component.DataComponentMap;
@@ -52,31 +58,19 @@ public class Hunger extends Wildcard {
     private static int lastVersion = -1;
     private static Time timer = Time.zero();
 
-    public static int HUNGER_EFFECT_LEVEL = 3;
+    public static final ConfigRef<Integer> HUNGER_EFFECT_LEVEL = ConfigRef.of(() -> WildLifeConfig.get().WILDCARD_HUNGER_EFFECT_LEVEL);
 
-    public static double EFFECT_CHANCE = 0.65;
-    public static int AVG_EFFECT_DURATION = 10;
-    public static double NUTRITION_CHANCE = 0.4;
-    public static double SATURATION_CHANCE = 0.5;
-    public static double SOUND_CHANCE = 0.01;
+    public static final ConfigRef<Double> EFFECT_CHANCE = ConfigRef.of(() -> WildLifeConfig.get().WILDCARD_HUNGER_EFFECT_CHANCE);
+    public static final ConfigRef<Integer> AVG_EFFECT_DURATION = ConfigRef.of(() -> WildLifeConfig.get().WILDCARD_HUNGER_AVG_EFFECT_DURATION);
+    public static final ConfigRef<Double> NUTRITION_CHANCE = ConfigRef.of(() -> WildLifeConfig.get().WILDCARD_HUNGER_NUTRITION_CHANCE);
+    public static final ConfigRef<Double> SATURATION_CHANCE = ConfigRef.of(() -> WildLifeConfig.get().WILDCARD_HUNGER_SATURATION_CHANCE);
+    public static final ConfigRef<Double> SOUND_CHANCE = ConfigRef.of(() -> WildLifeConfig.get().WILDCARD_HUNGER_SOUND_CHANCE);
 
     //? if <= 1.20.3 {
-    /*private static final List<MobEffect> effects = List.of(
-    *///?} else {
+    //private static final List<MobEffect> effects = List.of(
+    //?} else {
     private static final List<Holder<MobEffect>> effects = List.of(
     //?}
-            //? if <= 1.21.4 {
-            /*MobEffects.MOVEMENT_SPEED
-            ,MobEffects.MOVEMENT_SLOWDOWN
-            ,MobEffects.DIG_SPEED
-            ,MobEffects.DIG_SLOWDOWN
-            ,MobEffects.DAMAGE_BOOST
-            ,MobEffects.HEAL
-            ,MobEffects.HARM
-            ,MobEffects.JUMP
-            ,MobEffects.CONFUSION
-            ,MobEffects.DAMAGE_RESISTANCE
-            *///?} else {
             MobEffects.SPEED
             ,MobEffects.SLOWNESS
             ,MobEffects.HASTE
@@ -87,7 +81,6 @@ public class Hunger extends Wildcard {
             ,MobEffects.JUMP_BOOST
             ,MobEffects.NAUSEA
             ,MobEffects.RESISTANCE
-            //?}
             ,MobEffects.REGENERATION
             ,MobEffects.FIRE_RESISTANCE
             ,MobEffects.WATER_BREATHING
@@ -118,21 +111,14 @@ public class Hunger extends Wildcard {
     );
 
     //? if <= 1.20.3 {
-    /*private static final List<MobEffect> levelLimit = List.of(
-    *///?} else {
+    //private static final List<MobEffect> levelLimit = List.of(
+    //?} else {
     private static final List<Holder<MobEffect>> levelLimit = List.of(
     //?}
-            //? if <= 1.21.4 {
-            /*MobEffects.DAMAGE_BOOST,
-            MobEffects.HEAL,
-            MobEffects.HARM,
-            MobEffects.DAMAGE_RESISTANCE,
-            *///?} else {
             MobEffects.STRENGTH,
             MobEffects.INSTANT_HEALTH,
             MobEffects.INSTANT_DAMAGE,
             MobEffects.RESISTANCE,
-            //?}
             MobEffects.REGENERATION,
             MobEffects.WITHER,
             MobEffects.ABSORPTION,
@@ -140,17 +126,12 @@ public class Hunger extends Wildcard {
     );
 
     //? if <= 1.20.3 {
-    /*private static final List<MobEffect> durationLimit = List.of(
-    *///?} else {
+    //private static final List<MobEffect> durationLimit = List.of(
+    //?} else {
     private static final List<Holder<MobEffect>> durationLimit = List.of(
     //?}
-            //? if <= 1.21.4 {
-            /*MobEffects.HEAL,
-            MobEffects.HARM,
-            *///?} else {
             MobEffects.INSTANT_HEALTH,
             MobEffects.INSTANT_DAMAGE,
-            //?}
             MobEffects.SATURATION
     );
 
@@ -180,7 +161,7 @@ public class Hunger extends Wildcard {
 
     @Override
     public void tick() {
-        if (currentSession.validTime() || currentSession.getRemainingTime().getTicks() > 6000) {
+        if (currentSession.validTime() && (currentSession.getRemainingTime().getTicks() > 6000 || currentSession.isInfiniteSession())) {
             int currentVersion = (int) Math.floor((double) currentSession.getPassedTime().getTicks() / (SWITCH_DELAY));
             if (lastVersion != currentVersion) {
                 lastVersion = currentVersion;
@@ -217,36 +198,18 @@ public class Hunger extends Wildcard {
         });
     }
 
-    public static void newNonEdibleItems(String raw) {
-        raw = raw.replaceAll("\\[","").replaceAll("]","").replaceAll(" ", "");
+    public static void newNonEdibleItems(List<String> items) {
+        nonEdibleStr = new ArrayList<>(items);
         nonEdible = new ArrayList<>();
-        nonEdibleStr = new ArrayList<>();
-        if (!raw.isEmpty()) {
-            nonEdibleStr = new ArrayList<>(Arrays.asList(raw.split(",")));
-        }
-        for (String itemId : nonEdibleStr) {
-            if (!itemId.contains(":")) itemId = "minecraft:" + itemId;
 
+        for (String entryId : nonEdibleStr) {
             try {
-                var id = IdentifierHelper.parse(itemId);
-                ResourceKey<Item> key = ResourceKey.create(BuiltInRegistries.ITEM.key(), id);
-
-                // Check if the block exists in the registry
-                //? if <= 1.21 {
-                /*Item item = BuiltInRegistries.ITEM.get(key);
-                *///?} else {
-                Item item = BuiltInRegistries.ITEM.getValue(key);
-                 //?}
-                if (item != null) {
-                    nonEdible.add(item);
-                } else {
-                    OtherUtils.throwError("[CONFIG] Invalid item: " + itemId);
-                }
+                nonEdible.addAll(RegistryUtils.resolveItems(entryId));
             } catch (Exception e) {
-                OtherUtils.throwError("[CONFIG] Error parsing item ID: " + itemId);
+                OtherUtils.throwError("[CONFIG] " + e.getMessage());
             }
         }
-        NetworkHandlerServer.sendUpdatePackets();
+        LifeSeriesNetworkHandlerServer.sendUpdatePackets();
         TaskScheduler.scheduleTask(1, OtherUtils::reloadServerNoUpdate);
         TaskScheduler.scheduleTask(5, Hunger::updateInventories);
     }
@@ -255,13 +218,14 @@ public class Hunger extends Wildcard {
         List<ServerPlayer> players = PlayerUtils.getAllFunctioningPlayers();
         SessionTranscript.newHungerRule();
         if (shuffledBefore) {
-            PlayerUtils.playSoundToPlayers(players, SoundEvents.NOTE_BLOCK_PLING.value());
-            PlayerUtils.sendTitleWithSubtitleToPlayers(players, Component.empty(), Component.nullToEmpty("§7Food is about to be randomised..."), 0, 140, 0);
+            ModifiableSound.WILDLIFE_HUNGER_NEW_RULES_START.play(players);
+            PlayerUtils.sendTitleWithSubtitleToPlayers(players, ModifiableText.WILDLIFE_HUNGER_RANDOMIZE_TITLE.get(), ModifiableText.WILDLIFE_HUNGER_RANDOMIZE_SUBTITLE.get(), 0, 140, 0);
             TaskScheduler.scheduleTask(Time.seconds(2), WildcardManager::showDots);
+            PlayerListReference ref = PlayerListReference.of(players);
             TaskScheduler.scheduleTask(Time.seconds(7), () -> {
                 addHunger();
                 updateInventories();
-                PlayerUtils.playSoundToPlayers(players, SoundEvents.ELDER_GUARDIAN_CURSE, 0.2f, 1);
+                ModifiableSound.WILDLIFE_HUNGER_NEW_RULES.play(ref.get(), 0.2f, 1);
                 shuffleVersion++;
             });
         }
@@ -272,7 +236,7 @@ public class Hunger extends Wildcard {
         shuffledBefore = true;
         addHunger();
         TaskScheduler.scheduleTask(1, OtherUtils::reloadServerNoUpdate);
-        NetworkHandlerServer.sendUpdatePackets();
+        LifeSeriesNetworkHandlerServer.sendUpdatePackets();
     }
 
     public static void updateInventories() {
@@ -286,8 +250,8 @@ public class Hunger extends Wildcard {
             if (stack.isEmpty()) continue;
 
             //? if < 1.20.5 {
-            /*ItemStack newItem = new ItemStack(stack.getItem(), stack.getCount());
-            *///?} else {
+            //ItemStack newItem = stack.copy();
+            //?} else {
             stack.set(DataComponents.FOOD, stack.getPrototype().get(DataComponents.FOOD));
             //? if >= 1.21.2 {
             stack.set(DataComponents.CONSUMABLE, stack.getPrototype().get(DataComponents.CONSUMABLE));
@@ -309,8 +273,8 @@ public class Hunger extends Wildcard {
     public static void addHunger(ServerPlayer player) {
         if (player == null) return;
         if (player.isSpectator()) return;
-        if (HUNGER_EFFECT_LEVEL <= 0) return;
-        MobEffectInstance statusEffectInstance = new MobEffectInstance(MobEffects.HUNGER, -1, HUNGER_EFFECT_LEVEL-1, false, false, false);
+        if (HUNGER_EFFECT_LEVEL.get() <= 0) return;
+        MobEffectInstance statusEffectInstance = new MobEffectInstance(MobEffects.HUNGER, -1, HUNGER_EFFECT_LEVEL.get()-1, false, false, false);
         player.addEffect(statusEffectInstance);
     }
 
@@ -332,10 +296,10 @@ public class Hunger extends Wildcard {
         if (item == null) return;
         if (bannedFoodItems.contains(item)) return;
         //? if <= 1.20.5 {
-        components.set(DataComponents.FOOD, new FoodProperties(0, 0, false, 1.6f, List.of()));
+        //components.set(DataComponents.FOOD, new FoodProperties(0, 0, false, 1.6f, List.of()));
         //?} else {
-        /^components.set(DataComponents.FOOD, new FoodProperties(0, 0, false, 1.6f, Optional.empty(), List.of()));
-        ^///?}
+        components.set(DataComponents.FOOD, new FoodProperties(0, 0, false, 1.6f, Optional.empty(), List.of()));
+        //?}
     }
     *///?} else if > 1.21 {
     public static void defaultFoodComponents(Item item, PatchedDataComponentMap components) {
@@ -349,8 +313,8 @@ public class Hunger extends Wildcard {
     //?}
 
     //? if < 1.20.5 {
-    /*public static void finishUsing(Item item, boolean isNormallyEdible, LivingEntity entity) {
-    *///?} else {
+    //public static void finishUsing(Item item, boolean isNormallyEdible, LivingEntity entity) {
+    //?} else {
     public static void finishUsing(Item item, DataComponentMap normalComponents, LivingEntity entity) {
     //?}
         if (!(entity instanceof ServerPlayer player)) return;
@@ -374,9 +338,9 @@ public class Hunger extends Wildcard {
             int hash = getHash(item);
             Random random = new Random(hash); // Use hash as seed for consistent results
 
-            if (random.nextDouble() < EFFECT_CHANCE) {
+            if (random.nextDouble() < EFFECT_CHANCE.get()) {
                 int amplifier = random.nextInt(5); // 0 -> 4
-                int duration = (int) Math.ceil(((random.nextInt(20) + 1) * AVG_EFFECT_DURATION) / 10.0);
+                int duration = (int) Math.ceil(((random.nextInt(20) + 1) * AVG_EFFECT_DURATION.get()) / 10.0);
                 //? if <= 1.20.3 {
                 /*MobEffect registryEntryEffect = effects.get(random.nextInt(effects.size()));
                 if (levelLimit.contains(registryEntryEffect) || commonItems.contains(item)) {
@@ -400,10 +364,10 @@ public class Hunger extends Wildcard {
 
             // Random nutrition and saturation
             if (!commonItems.contains(item)) {
-                if (random.nextDouble() < NUTRITION_CHANCE) {
+                if (random.nextDouble() < NUTRITION_CHANCE.get()) {
                     nutrition = random.nextInt(8) + 1; // 1 -> 8
                 }
-                if (random.nextDouble() < SATURATION_CHANCE) {
+                if (random.nextDouble() < SATURATION_CHANCE.get()) {
                     saturation = random.nextInt(4) + 1; // 1 -> 4
                     if (saturation > nutrition) saturation = nutrition;
                 }
@@ -411,7 +375,7 @@ public class Hunger extends Wildcard {
 
             // Random Sound
             if (!commonItems.contains(item)) {
-                if (random.nextDouble() < SOUND_CHANCE) {
+                if (random.nextDouble() < SOUND_CHANCE.get()) {
                     List<SoundEvent> allSounds = new ArrayList<>();
                     for (SoundEvent sound : BuiltInRegistries.SOUND_EVENT.stream().toList()) {
                         //? if <= 1.21 {
@@ -425,8 +389,8 @@ public class Hunger extends Wildcard {
                         //?}
                     }
                     if (!allSounds.isEmpty()) {
-                        SoundEvent sound = allSounds.get(random.nextInt(allSounds.size()));
-                        PlayerUtils.playSoundToPlayers(PlayerUtils.getAllPlayers(), sound, 0.5f, 1f);
+                        SoundEvent randomSound = allSounds.get(random.nextInt(allSounds.size()));
+                        PlayerUtils.playSoundToPlayers(PlayerUtils.getAllPlayers(), randomSound, 0.5f, 1f);
                     }
                 }
             }

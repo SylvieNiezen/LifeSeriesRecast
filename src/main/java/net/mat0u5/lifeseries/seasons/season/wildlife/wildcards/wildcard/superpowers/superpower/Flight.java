@@ -1,24 +1,25 @@
 package net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.superpowers.superpower;
 
-import net.mat0u5.lifeseries.network.NetworkHandlerServer;
+import net.mat0u5.lifeseries.config.modifiable.ModifiableSound;
+import net.mat0u5.lifeseries.network.packets.simple.SimplePackets;
+import net.mat0u5.lifeseries.seasons.season.wildlife.WildLifeConfig;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.superpowers.Superpower;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.superpowers.Superpowers;
-import net.mat0u5.lifeseries.utils.enums.PacketNames;
+import net.mat0u5.lifeseries.utils.interfaces.IPlayer;
 import net.mat0u5.lifeseries.utils.other.TaskScheduler;
-import net.mat0u5.lifeseries.utils.other.Time;
 import net.mat0u5.lifeseries.utils.player.PlayerUtils;
+import net.mat0u5.matlib.config.entry.ConfigRef;
+import net.mat0u5.matlib.utils.other.Time;
+import net.mat0u5.matlib.utils.player.PlayerReference;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 
-import static net.mat0u5.lifeseries.Main.currentSeason;
-
 //? if >= 1.21.2 {
 import net.minecraft.world.item.equipment.Equippable;
-import net.mat0u5.lifeseries.utils.player.PlayerUtils;
-import net.mat0u5.lifeseries.utils.world.ItemStackUtils;
+import net.mat0u5.matlib.utils.world.ItemStackUtils;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Unit;
 import java.util.Optional;
@@ -31,13 +32,16 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantments;
 //?}
 //? if >=1.21.2 && <= 1.21.4
-/*import net.minecraft.world.item.component.Unbreakable;*/
+//import net.minecraft.world.item.component.Unbreakable;
 //? if >= 1.21.5
 import net.minecraft.world.item.component.TooltipDisplay;
 //? if >= 1.21.6
 import net.minecraft.core.registries.BuiltInRegistries;
 
 public class Flight extends Superpower {
+    public static final ConfigRef<Integer> LAUNGH_JUMP_AMPLIFIER = ConfigRef.of(() -> WildLifeConfig.get().WILDCARD_SUPERPOWERS_FLIGHT_JUMP_AMPLIFIER);
+    public static final ConfigRef<Boolean> ELYTRA_LAUNCH_NEEDED = ConfigRef.of(() -> WildLifeConfig.get().WILDCARD_SUPERPOWERS_FLIGHT_ELYTRA_LAUNCH_NEEDED);
+    public static int COOLDOWN_MILLIS = 45000;
     public boolean isLaunchedUp = false;
     private int onGroundTicks = 0;
     private Time timer = Time.zero();
@@ -53,7 +57,7 @@ public class Flight extends Superpower {
 
     @Override
     public int getCooldownMillis() {
-        return 45000;
+        return COOLDOWN_MILLIS;
     }
 
     @Override
@@ -66,13 +70,13 @@ public class Flight extends Superpower {
         }
         if (!isLaunchedUp) {
             onGroundTicks = 0;
-            if (timer.isMultipleOf(Time.ticks(5))) NetworkHandlerServer.sendStringPacket(player, PacketNames.PREVENT_GLIDING, "true");
+            if (timer.isMultipleOf(Time.ticks(5))) SimplePackets.PREVENT_GLIDING.sendToClient(ELYTRA_LAUNCH_NEEDED.get(), player);
             return;
         }
 
         if (player.onGround()) {
             onGroundTicks++;
-            if (timer.isMultipleOf(Time.ticks(5))) NetworkHandlerServer.sendStringPacket(player, PacketNames.PREVENT_GLIDING, "true");
+            if (timer.isMultipleOf(Time.ticks(5))) SimplePackets.PREVENT_GLIDING.sendToClient(ELYTRA_LAUNCH_NEEDED.get(), player);
         }
 
         else {
@@ -92,19 +96,15 @@ public class Flight extends Superpower {
         if (player == null) return;
         giveHelmet();
 
-        player.ls$getServerLevel().playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.FIREWORK_ROCKET_LAUNCH, SoundSource.MASTER, 1, 1);
-        player.ls$playNotifySound(SoundEvents.FIREWORK_ROCKET_LAUNCH, SoundSource.MASTER, 1, 1);
+        ((IPlayer) player).ls$getServerLevel().playSound(null, player.getX(), player.getY(), player.getZ(), ModifiableSound.WILDLIFE_SUPERPOWERS_FLIGHT.get(), SoundSource.MASTER, 1, 1);
+        ModifiableSound.WILDLIFE_SUPERPOWERS_FLIGHT.play(player);
 
-        //? if <= 1.21.4 {
-        /*MobEffectInstance effect = new MobEffectInstance(MobEffects.JUMP, 20, 54, false, false, false);
-        *///?} else {
-        MobEffectInstance effect = new MobEffectInstance(MobEffects.JUMP_BOOST, 20, 54, false, false, false);
-        //?}
+        MobEffectInstance effect = new MobEffectInstance(MobEffects.JUMP_BOOST, 20, LAUNGH_JUMP_AMPLIFIER.get(), false, false, false);
         player.addEffect(effect);
-        NetworkHandlerServer.sendStringPacket(player, PacketNames.JUMP, "");
+        SimplePackets.JUMP.sendToClient(player);
 
         isLaunchedUp = true;
-        NetworkHandlerServer.sendStringPacket(player, PacketNames.PREVENT_GLIDING, "false");
+        SimplePackets.PREVENT_GLIDING.sendToClient(false, player);
     }
 
     @Override
@@ -112,11 +112,15 @@ public class Flight extends Superpower {
         super.deactivate();
         ServerPlayer player = getPlayer();
         if (player == null) return;
+        PlayerReference ref = PlayerReference.of(player);
         TaskScheduler.scheduleTask(1, () -> {
-            player.getInventory().setChanged();
-            PlayerUtils.updatePlayerInventory(player);
+            ServerPlayer playerNew = ref.get();
+            if (playerNew != null) {
+                playerNew.getInventory().setChanged();
+                PlayerUtils.updatePlayerInventory(playerNew);
+            }
         });
-        NetworkHandlerServer.sendStringPacket(player, PacketNames.PREVENT_GLIDING, "false");
+        SimplePackets.PREVENT_GLIDING.sendToClient(false, player);
     }
 
     private void giveHelmet() {
@@ -146,13 +150,13 @@ public class Flight extends Superpower {
             helmet.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, false);
             helmet.set(DataComponents.ITEM_NAME, Component.nullToEmpty("Winged Helmet"));
             //? if >= 1.21.2 {
-            helmet.set(DataComponents.ITEM_MODEL, IdentifierHelper.mod("winged_helmet"));
+            helmet.set(DataComponents.ITEM_MODEL, IdentifierHelper.lifeseries("winged_helmet"));
             helmet.set(DataComponents.GLIDER, Unit.INSTANCE);
                 //? if <= 1.21.4 {
-            /*helmet.set(DataComponents.EQUIPPABLE, new Equippable(EquipmentSlot.HEAD, SoundEvents.ARMOR_EQUIP_GENERIC, Optional.empty(), Optional.empty(), Optional.empty(), false, false, false));
-                *///?} else if <= 1.21.5 {
-                /*helmet.set(DataComponents.EQUIPPABLE, new Equippable(EquipmentSlot.HEAD, SoundEvents.ARMOR_EQUIP_GENERIC, Optional.empty(), Optional.empty(), Optional.empty(), false, false, false, false));
-                *///?} else {
+            //helmet.set(DataComponents.EQUIPPABLE, new Equippable(EquipmentSlot.HEAD, SoundEvents.ARMOR_EQUIP_GENERIC, Optional.empty(), Optional.empty(), Optional.empty(), false, false, false));
+                //?} else if <= 1.21.5 {
+                //helmet.set(DataComponents.EQUIPPABLE, new Equippable(EquipmentSlot.HEAD, SoundEvents.ARMOR_EQUIP_GENERIC, Optional.empty(), Optional.empty(), Optional.empty(), false, false, false, false));
+                //?} else {
                 helmet.set(DataComponents.EQUIPPABLE, new Equippable(EquipmentSlot.HEAD, SoundEvents.ARMOR_EQUIP_GENERIC, Optional.empty(), Optional.empty(), Optional.empty(), false, false, false, false, false, BuiltInRegistries.SOUND_EVENT.wrapAsHolder(SoundEvents.SHEARS_SNIP)));
                 //?}
             //?}
@@ -160,7 +164,7 @@ public class Flight extends Superpower {
             ItemStackUtils.setCustomComponentBoolean(helmet, "FromSuperpower", true);
             ItemStackUtils.setCustomComponentBoolean(helmet, "FlightSuperpower", true);
 
-            ItemStackUtils.spawnItemForPlayer(player.ls$getServerLevel(), player.position(), PlayerUtils.getEquipmentSlot(player, 3).copy(), player);
+            ItemStackUtils.spawnItemForPlayer(((IPlayer) player).ls$getServerLevel(), player.position(), PlayerUtils.getEquipmentSlot(player, 3).copy(), player);
             player.setItemSlot(EquipmentSlot.HEAD, helmet);
         }
         //?}

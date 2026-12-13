@@ -1,6 +1,7 @@
 package net.mat0u5.lifeseries.mixin;
 
-import net.mat0u5.lifeseries.Main;
+import dev.kikugie.fletching_table.annotation.MixinEnvironment;
+import net.mat0u5.lifeseries.LifeSeries;
 import net.mat0u5.lifeseries.seasons.subin.SubInManager;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.storage.PlayerDataStorage;
@@ -15,6 +16,7 @@ import java.util.UUID;
 import net.minecraft.server.players.NameAndId;
 
 @Mixin(value = PlayerDataStorage.class, priority = 1)
+@MixinEnvironment(type = MixinEnvironment.Env.MAIN)
 public class PlayerDataStorageMixin {
 
     @Redirect(method = "save", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/Player;getStringUUID()Ljava/lang/String;"))
@@ -22,7 +24,7 @@ public class PlayerDataStorageMixin {
         return ls$getStringUUIDForPlayer(instance);
     }
 
-    //? if <= 1.20.2 {
+    //? if <= 1.20.3 {
     /*@Redirect(method = "load", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/Player;getStringUUID()Ljava/lang/String;"))
     public String subInLoad(Player instance) {
         return ls$getStringUUIDForPlayer(instance);
@@ -40,7 +42,7 @@ public class PlayerDataStorageMixin {
 
     @Unique
     private UUID ls$getStringUUIDForPlayer(NameAndId instance) {
-        if (Main.isLogicalSide() && !Main.modDisabled() && SubInManager.isSubbingIn(instance.id())) {
+        if (LifeSeries.isLogicalNonDisabled() && SubInManager.isSubbingIn(instance.id())) {
             UUID resultUUID = SubInManager.getSubstitutedPlayerUUID(instance.id());
             if (resultUUID != null) {
                 return resultUUID;
@@ -52,7 +54,7 @@ public class PlayerDataStorageMixin {
 
     @Unique
     private String ls$getStringUUIDForPlayer(Player instance) {
-        if (Main.isLogicalSide() && !Main.modDisabled() && SubInManager.isSubbingIn(instance.getUUID())) {
+        if (LifeSeries.isLogicalNonDisabled() && SubInManager.isSubbingIn(instance.getUUID())) {
             UUID resultUUID = SubInManager.getSubstitutedPlayerUUID(instance.getUUID());
             if (resultUUID != null) {
                 return resultUUID.toString();

@@ -1,13 +1,17 @@
 package net.mat0u5.lifeseries.seasons.session;
 
-import net.mat0u5.lifeseries.Main;
+import net.mat0u5.lifeseries.LifeSeries;
+import net.mat0u5.lifeseries.config.modifiable.ModifiableText;
+import net.mat0u5.lifeseries.seasons.season.Seasons;
 import net.mat0u5.lifeseries.seasons.season.secretlife.SecretLife;
 import net.mat0u5.lifeseries.seasons.season.secretlife.Task;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.Wildcards;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.superpowers.Superpowers;
+import net.mat0u5.lifeseries.utils.interfaces.IPlayer;
 import net.mat0u5.lifeseries.utils.other.OtherUtils;
-import net.mat0u5.lifeseries.utils.other.TextUtils;
 import net.mat0u5.lifeseries.utils.player.PlayerUtils;
+import net.mat0u5.matlib.utils.other.ActionText;
+import net.mat0u5.matlib.utils.other.TextUtils;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
@@ -17,10 +21,12 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
-import static net.mat0u5.lifeseries.Main.currentSeason;
-import static net.mat0u5.lifeseries.Main.currentSession;
+import static net.mat0u5.lifeseries.LifeSeries.*;
 
 public class SessionTranscript {
     public static final List<String> messages = new ArrayList<>();
@@ -103,6 +109,10 @@ public class SessionTranscript {
 
     public static void claimKill(ServerPlayer killer, ServerPlayer victim) {
         addMessageWithTime(TextUtils.formatString("{}'s kill claim of {} has been accepted.", killer, victim));
+        playerRecords.computeIfPresent(killer.getScoreboardName(), (key, playerRecord) -> {
+            playerRecord.addKill();
+            return playerRecord;
+        });
     }
 
     public static void soulmate(ServerPlayer player, ServerPlayer soulmate) {
@@ -110,7 +120,12 @@ public class SessionTranscript {
     }
 
     public static void assignRandomLives(ServerPlayer player, int amount) {
-        addMessageWithTime(TextUtils.formatString("{} has been randomly assigned {} lives", player, amount));
+        if (!LifeSeries.isSeason(Seasons.LIMITED_LIFE)) {
+            addMessageWithTime(TextUtils.formatString("{} has been randomly assigned {} lives", player, amount));
+        }
+        else {
+            addMessageWithTime(TextUtils.formatString("{} has been randomly assigned {} to live", player, livesManager.getFormattedLives(amount).getString()));
+        }
     }
 
     public static void givelife(Component playerName, ServerPlayer target) {
@@ -134,29 +149,34 @@ public class SessionTranscript {
 
     public static void onPlayerDeath(ServerPlayer player, DamageSource source) {
         addMessageWithTime("<@","> ",source.getLocalizedDeathMessage(player).getString());
-        playerRecords.computeIfPresent(player.getScoreboardName(), (key, value) -> {
-            value.set(1, value.get(1)+1);
-            return value;
+        playerRecords.computeIfPresent(player.getScoreboardName(), (key, playerRecord) -> {
+            playerRecord.addDeath();
+            return playerRecord;
         });
     }
 
     public static void onPlayerKilledByPlayer(ServerPlayer victim, ServerPlayer killer) {
         addRecordIfMissing(killer);
-        playerRecords.computeIfPresent(killer.getScoreboardName(), (key, value) -> {
-            value.set(0, value.get(0)+1);
-            return value;
+        playerRecords.computeIfPresent(killer.getScoreboardName(), (key, playerRecord) -> {
+            playerRecord.addKill();
+            return playerRecord;
         });
     }
 
     public static void addRecordIfMissing(ServerPlayer player) {
-        if (player.ls$isDead() || player.ls$isWatcher()) return;
+        if (((IPlayer) player).ls$isDead() || ((IPlayer) player).ls$isWatcher()) return;
         if (!playerRecords.containsKey(player.getScoreboardName())) {
-            playerRecords.put(player.getScoreboardName(), new ArrayList<>(List.of(0,0)));
+            playerRecords.put(player.getScoreboardName(), new PlayerRecord(player.getScoreboardName(), ((IPlayer) player).ls$getLives()));
         }
     }
 
     public static void onPlayerLostAllLives(ServerPlayer player) {
-        addMessageWithTime(TextUtils.formatString("{} lost all lives.", player));
+        if (!LifeSeries.isSeason(Seasons.LIMITED_LIFE)) {
+            addMessageWithTime(TextUtils.formatString("{} lost all lives.", player));
+        }
+        else {
+            addMessageWithTime(TextUtils.formatString("{} ran out of time.", player));
+        }
     }
 
     public static void boogeymenChosen(List<ServerPlayer> players) {
@@ -170,22 +190,55 @@ public class SessionTranscript {
         addMessageWithTime("-----  Session started!  -----");
     }
 
-    public static Map<String, List<Integer>> playerRecords = new HashMap<>();
+    public static Map<String, PlayerRecord> playerRecords = new HashMap<>();
     public static void sessionEnd() {
         addMessageWithTime("-----  The session has ended!  -----\n");
-        for (Map.Entry<String, List<Integer>> playerRecord : playerRecords.entrySet()) {
-            if (playerRecord.getValue().size() < 2) continue;
-            int kills = playerRecord.getValue().get(0);
-            int deaths = playerRecord.getValue().get(1);
-            messages.add(TextUtils.formatString("\t{}: {} {} and {} {}",
-                    playerRecord.getKey(),
-                    kills, TextUtils.pluralize("kill", kills),
-                    deaths, TextUtils.pluralize("death", deaths)));
-        }
         if (!playerRecords.isEmpty()) {
+            messages.add(" - Kills and Deaths:");
+            for (PlayerRecord playerRecord : playerRecords.values()) {
+                int kills = playerRecord.kills;
+                int deaths = playerRecord.deaths;
+                messages.add(TextUtils.formatString("\t{}: {} {} and {} {}",
+                        playerRecord.name,
+                        kills, TextUtils.pluralize("kill", kills),
+                        deaths, TextUtils.pluralize("death", deaths)));
+            }
+            messages.add(" - Starting and ending lives:");
+            for (PlayerRecord playerRecord : playerRecords.values()) {
+                Integer startLives = playerRecord.startLives;
+                Integer endLives = playerRecord.getCurrentLives();
+                if (!LifeSeries.isSeason(Seasons.LIMITED_LIFE)) {
+                    messages.add(TextUtils.formatString("\t{}: {} -> {}",playerRecord.name, startLives, endLives));
+                }
+                else {
+                    messages.add(TextUtils.formatString("\t{}: {} -> {}",playerRecord.name, livesManager.getFormattedLives(startLives).getString(), livesManager.getFormattedLives(endLives).getString()));
+                }
+            }
             messages.add("\n");
         }
     }
+
+    private static class PlayerRecord {
+        public int kills = 0;
+        public int deaths = 0;
+        public final Integer startLives;
+        public final String name;
+        public PlayerRecord(String name, Integer startLives) {
+            this.name = name;
+            this.startLives = startLives;
+        }
+        public void addKill() {
+            kills++;
+        }
+        public void addDeath() {
+            deaths++;
+        }
+        public Integer getCurrentLives() {
+            return livesManager.getScoreLives(this.name);
+        }
+    }
+
+
     public static void addMessageWithTime(String message) {
         addMessageWithTime("[@","] ", message);
     }
@@ -210,7 +263,7 @@ public class SessionTranscript {
     }
 
     public static void addDefaultMessages() {
-        messages.add(TextUtils.formatString("-----  Life Series Mod by Mat0u5  |  Mod version: {}  -----", Main.MOD_VERSION));
+        messages.add(TextUtils.formatString("-----  Life Series Mod by Mat0u5  |  Mod version: {}  -----", LifeSeries.MOD_VERSION));
         messages.add(TextUtils.formatString("-----  {}  |  Time and date: {}  -----", currentSeason.getSeason().name(), OtherUtils.getTimeAndDate()));
         messages.add("-----  Session Transcript  -----\n");
     }
@@ -242,13 +295,16 @@ public class SessionTranscript {
             Path filePath = Paths.get("transcripts", filename);
             Files.createDirectories(filePath.getParent());
             Files.write(filePath, content.getBytes());
-            Main.LOGGER.info("Session transcript file created: " + filePath);
+            LifeSeries.LOGGER.info("Session transcript file created: " + filePath);
         }catch(Exception ignored) {}
     }
 
     public static Component getTranscriptMessage() {
-        return TextUtils.format("§7Click {}§7 to copy the session transcript.", TextUtils.copyClipboardText(SessionTranscript.getStats()));
+        String content = SessionTranscript.getStats();
+        String truncatedContent = content.substring(0, Math.min(content.length(), 65000));
+        if (content.length() > 65000) {
+            truncatedContent += "\n... Stopped due to network packet size limit.";
+        }
+        return ModifiableText.TRANSCRIPT_COPY.get(ActionText.hereTextCopyClipboard(truncatedContent));
     }
-
-    public record TranscriptPlayerRecord(UUID uuid, String name, int kills, int deaths) {}
 }

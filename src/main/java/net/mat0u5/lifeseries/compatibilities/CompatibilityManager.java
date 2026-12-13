@@ -1,6 +1,6 @@
 package net.mat0u5.lifeseries.compatibilities;
 
-import net.fabricmc.loader.api.FabricLoader;
+import net.mat0u5.matlib.MatLib;
 
 public class CompatibilityManager {
 
@@ -16,7 +16,11 @@ public class CompatibilityManager {
         return isModLoaded("replaymod");
     }
 
+    public static boolean appleSkinLoaded() {
+        return isModLoaded("appleskin");
+    }
+
     public static boolean isModLoaded(String modId) {
-        return FabricLoader.getInstance().isModLoaded(modId);
+        return MatLib.platform().isModLoaded(modId);
     }
 }

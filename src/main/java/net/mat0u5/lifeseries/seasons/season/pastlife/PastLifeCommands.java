@@ -1,26 +1,27 @@
 package net.mat0u5.lifeseries.seasons.season.pastlife;
 
 import com.mojang.brigadier.CommandDispatcher;
-import net.mat0u5.lifeseries.command.manager.Command;
+import net.mat0u5.lifeseries.LifeSeries;
+import net.mat0u5.lifeseries.command.manager.CustomCommand;
+import net.mat0u5.lifeseries.config.modifiable.ModifiableText;
 import net.mat0u5.lifeseries.seasons.season.Seasons;
 import net.mat0u5.lifeseries.seasons.session.SessionAction;
-import net.mat0u5.lifeseries.utils.other.OtherUtils;
-import net.mat0u5.lifeseries.utils.player.PermissionManager;
+import net.mat0u5.matlib.utils.player.PermissionManager;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.network.chat.Component;
 
 import java.util.List;
 import java.util.Random;
 
-import static net.mat0u5.lifeseries.Main.currentSeason;
-import static net.mat0u5.lifeseries.Main.currentSession;
+import static net.mat0u5.lifeseries.LifeSeries.currentSeason;
+import static net.mat0u5.lifeseries.LifeSeries.currentSession;
 
-public class PastLifeCommands extends Command {
+public class PastLifeCommands extends CustomCommand {
     public Random rnd = new Random();
 
     @Override
     public boolean isAllowed() {
-        return currentSeason.getSeason() == Seasons.PAST_LIFE;
+        return LifeSeries.isSeason(Seasons.PAST_LIFE);
     }
 
     @Override
@@ -57,27 +58,27 @@ public class PastLifeCommands extends Command {
         if (checkBanned(source)) return -1;
 
         if (!currentSession.statusStarted()) {
-            source.sendFailure(Component.nullToEmpty("The session has not started yet"));
+            sendCommandFailure(source, ModifiableText.SESSION_ERROR_NOTSTARTED.get());
             return -1;
         }
 
-        boolean bannedSociety = !currentSeason.secretSociety.SOCIETY_ENABLED || currentSeason.secretSociety.societyStarted || currentSeason.secretSociety.societyEnded;
-        boolean bannedBoogeyman = !currentSeason.boogeymanManager.BOOGEYMAN_ENABLED || currentSeason.boogeymanManager.boogeymanChosen;
+        boolean bannedSociety = !currentSeason.secretSociety.SOCIETY_ENABLED.get() || currentSeason.secretSociety.societyStarted || currentSeason.secretSociety.societyEnded;
+        boolean bannedBoogeyman = !currentSeason.boogeymanManager.BOOGEYMAN_ENABLED.get() || currentSeason.boogeymanManager.boogeymanChosen;
         for (SessionAction action : currentSession.getSessionActions()) {
-            if (action.sessionMessage != null && action.sessionMessage.equalsIgnoreCase("Begin Secret Society")) {
+            if (action.sessionMessage.equalsIgnoreCase(ModifiableText.SESSION_ACTION_SOCIETY.getString())) {
                 bannedSociety = true;
             }
-            if (action.sessionMessage != null && action.sessionMessage.equalsIgnoreCase("Choose Boogeymen")) {
+            if (action.sessionMessage.equalsIgnoreCase(ModifiableText.SESSION_ACTION_BOOGEYMAN.getString())) {
                 bannedBoogeyman = true;
             }
         }
 
         if (bannedBoogeyman && bannedSociety) {
-            source.sendFailure(Component.nullToEmpty("Picking failed"));
+            sendCommandFailure(source, ModifiableText.PASTLIFE_TWIST_FAIL.get());
             return -1;
         }
 
-        OtherUtils.sendCommandFeedback(source, Component.nullToEmpty("§7Randomly picking the Boogeyman or the Secret Society..."));
+        sendCommandFeedback(source, ModifiableText.PASTLIFE_TWIST_RANDOM.get());
         if (!bannedBoogeyman && bannedSociety) {
             currentSeason.boogeymanManager.addSessionActions();
             return 1;
@@ -105,34 +106,34 @@ public class PastLifeCommands extends Command {
         if (checkBanned(source)) return -1;
 
         if (!currentSession.statusStarted()) {
-            source.sendFailure(Component.nullToEmpty("The session has not started yet"));
+            sendCommandFailure(source, ModifiableText.SESSION_ERROR_NOTSTARTED.get());
             return -1;
         }
 
-        if (!currentSeason.secretSociety.SOCIETY_ENABLED) {
-            source.sendFailure(Component.nullToEmpty("The Secret Society is disabled in the config"));
+        if (!currentSeason.secretSociety.SOCIETY_ENABLED.get()) {
+            sendCommandFailure(source, ModifiableText.PASTLIFE_TWIST_SOCIETY_ERROR_DISABLED.get());
             return -1;
         }
 
         if (currentSeason.secretSociety.societyEnded) {
-            source.sendFailure(Component.nullToEmpty("The Secret Society has already ended"));
+            sendCommandFailure(source, ModifiableText.PASTLIFE_TWIST_SOCIETY_ERROR_ENDED.get());
             return -1;
         }
 
         if (currentSeason.secretSociety.societyStarted) {
-            source.sendFailure(Component.nullToEmpty("The Secret Society has already started"));
+            sendCommandFailure(source, ModifiableText.PASTLIFE_TWIST_SOCIETY_ERROR_STARTED.get());
             return -1;
         }
 
         for (SessionAction action : currentSession.getSessionActions()) {
-            if (action.sessionMessage != null && action.sessionMessage.equalsIgnoreCase("Begin Secret Society")) {
-                source.sendFailure(Component.nullToEmpty("The Secret Society is already queued"));
+            if (action.sessionMessage.equalsIgnoreCase(ModifiableText.SESSION_ACTION_SOCIETY.getString())) {
+                sendCommandFailure(source, ModifiableText.PASTLIFE_TWIST_SOCIETY_ERROR_QUEUED.get());
                 return -1;
             }
         }
 
         currentSeason.secretSociety.addSessionActions();
-        OtherUtils.sendCommandFeedback(source, Component.nullToEmpty("Added the Secret Society to queued session actions"));
+        sendCommandFeedback(source, ModifiableText.PASTLIFE_TWIST_SOCIETY.get());
         return 1;
     }
 
@@ -140,29 +141,29 @@ public class PastLifeCommands extends Command {
         if (checkBanned(source)) return -1;
 
         if (!currentSession.statusStarted()) {
-            source.sendFailure(Component.nullToEmpty("The session has not started yet"));
+            sendCommandFailure(source, ModifiableText.SESSION_ERROR_NOTSTARTED.get());
             return -1;
         }
 
-        if (!currentSeason.boogeymanManager.BOOGEYMAN_ENABLED) {
-            source.sendFailure(Component.nullToEmpty("The Boogeyman is disabled in the config"));
+        if (!currentSeason.boogeymanManager.BOOGEYMAN_ENABLED.get()) {
+            sendCommandFailure(source, ModifiableText.PASTLIFE_TWIST_BOOGEYMAN_ERROR_DISABLED.get());
             return -1;
         }
 
         if (currentSeason.boogeymanManager.boogeymanChosen) {
-            source.sendFailure(Component.nullToEmpty("The Boogeyman has already been chosen"));
+            sendCommandFailure(source, ModifiableText.PASTLIFE_TWIST_BOOGEYMAN_ERROR_CHOSEN.get());
             return -1;
         }
 
         for (SessionAction action : currentSession.getSessionActions()) {
-            if (action.sessionMessage != null && action.sessionMessage.equalsIgnoreCase("Choose Boogeymen")) {
-                source.sendFailure(Component.nullToEmpty("The Boogeyman is already queued"));
+            if (action.sessionMessage.equalsIgnoreCase(ModifiableText.SESSION_ACTION_BOOGEYMAN.getString())) {
+                sendCommandFailure(source, ModifiableText.PASTLIFE_TWIST_BOOGEYMAN_ERROR_QUEUED.get());
                 return -1;
             }
         }
 
         currentSeason.boogeymanManager.addSessionActions();
-        OtherUtils.sendCommandFeedback(source, Component.nullToEmpty("Added the Boogeyman to queued session actions"));
+        sendCommandFeedback(source, ModifiableText.PASTLIFE_TWIST_BOOGEYMAN.get());
         return 1;
     }
 }

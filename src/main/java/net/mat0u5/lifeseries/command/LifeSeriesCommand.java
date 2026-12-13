@@ -2,28 +2,38 @@ package net.mat0u5.lifeseries.command;
 
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.StringArgumentType;
-import net.mat0u5.lifeseries.Main;
-import net.mat0u5.lifeseries.command.manager.Command;
-import net.mat0u5.lifeseries.network.NetworkHandlerServer;
+import com.mojang.brigadier.suggestion.Suggestions;
+import com.mojang.brigadier.suggestion.SuggestionsBuilder;
+import net.mat0u5.lifeseries.LifeSeries;
+import net.mat0u5.lifeseries.command.manager.CustomCommand;
+import net.mat0u5.lifeseries.config.modifiable.ModifiableText;
+import net.mat0u5.lifeseries.network.LifeSeriesNetworkHandlerServer;
+import net.mat0u5.lifeseries.network.packets.simple.SimplePackets;
 import net.mat0u5.lifeseries.seasons.season.Seasons;
 import net.mat0u5.lifeseries.seasons.session.Session;
-import net.mat0u5.lifeseries.utils.enums.PacketNames;
+import net.mat0u5.lifeseries.seasons.util.SeasonChanger;
 import net.mat0u5.lifeseries.utils.other.OtherUtils;
-import net.mat0u5.lifeseries.utils.other.TextUtils;
-import net.mat0u5.lifeseries.utils.player.PermissionManager;
 import net.mat0u5.lifeseries.utils.player.PlayerUtils;
-import net.minecraft.ChatFormatting;
+import net.mat0u5.lifeseries.utils.world.DatapackIntegration;
+import net.mat0u5.matlib.config.entry.ConfigurableValue;
+import net.mat0u5.matlib.utils.other.ActionText;
+import net.mat0u5.matlib.utils.other.TextUtils;
+import net.mat0u5.matlib.utils.player.PermissionManager;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.server.level.ServerPlayer;
 
 import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.CompletableFuture;
 
-import static net.mat0u5.lifeseries.Main.ALLOWED_SEASON_NAMES;
-import static net.mat0u5.lifeseries.Main.currentSeason;
+import static net.mat0u5.lifeseries.LifeSeries.currentSeason;
+import static net.mat0u5.lifeseries.LifeSeries.seasonConfig;
 
-public class LifeSeriesCommand extends Command {
+public class LifeSeriesCommand extends CustomCommand {
+    public static final List<String> ALLOWED_SEASON_NAMES = Seasons.getSeasonIds();
 
     @Override
     public boolean isAllowed() {
@@ -65,6 +75,38 @@ public class LifeSeriesCommand extends Command {
                 )
                 .then(literal("config")
                         .executes(context -> config(context.getSource()))
+                        .then(literal("set")
+                                .requires(PermissionManager::isAdmin)
+                                .then(argument("key", StringArgumentType.string())
+                                        .suggests((context, builder) -> SharedSuggestionProvider.suggest(seasonConfig.getAvailableConfigKeys(), builder))
+                                        .then(argument("value", StringArgumentType.greedyString())
+                                                .executes(context -> configSet(context.getSource(), StringArgumentType.getString(context, "key"), StringArgumentType.getString(context, "value")))
+                                        )
+                                )
+                        )
+                        .then(literal("setEvent")
+                                .requires(PermissionManager::isAdmin)
+                                .then(argument("key", StringArgumentType.string())
+                                        .suggests((context, builder) -> SharedSuggestionProvider.suggest(DatapackIntegration.getAvailableEvents(), builder))
+                                        .then(argument("canceled", StringArgumentType.string())
+                                                .suggests((context, builder) -> SharedSuggestionProvider.suggest(List.of("allow","override"), builder))
+                                                .then(argument("command", StringArgumentType.greedyString())
+                                                        .executes(context -> configSetEvent(context.getSource(), StringArgumentType.getString(context, "key"), StringArgumentType.getString(context, "canceled"), StringArgumentType.getString(context, "command")))
+                                                )
+                                        )
+                                )
+                        )
+                        .then(literal("viewChanges")
+                                .requires(PermissionManager::isAdmin)
+                                .executes(context -> configChanges(context.getSource()))
+                        )
+                        .then(literal("get")
+                                .requires(PermissionManager::isAdmin)
+                                .then(argument("key", StringArgumentType.string())
+                                        .suggests((context, builder) -> SharedSuggestionProvider.suggest(seasonConfig.getAvailableConfigKeys(), builder))
+                                        .executes(context -> configGet(context.getSource(), StringArgumentType.getString(context, "key")))
+                                )
+                        )
                 )
                 .then(literal("wiki")
                         .executes(context -> wiki(context.getSource()))
@@ -77,7 +119,7 @@ public class LifeSeriesCommand extends Command {
                     .executes(context -> reload(context.getSource()))
                 )
                 .then(literal("chooseSeries")
-                        .requires(source -> PermissionManager.isAdmin(source) && (NetworkHandlerServer.wasHandshakeSuccessful(source.getPlayer()) || (source.getEntity() == null)))
+                        .requires(source -> PermissionManager.isAdmin(source) && (LifeSeriesNetworkHandlerServer.wasHandshakeSuccessful(source.getPlayer()) || (source.getEntity() == null)))
                         .executes(context -> chooseSeason(context.getSource()))
                 )
                 .then(literal("setSeries")
@@ -85,11 +127,17 @@ public class LifeSeriesCommand extends Command {
                     .then(argument("season", StringArgumentType.string())
                         .suggests((context, builder) -> SharedSuggestionProvider.suggest(ALLOWED_SEASON_NAMES, builder))
                         .executes(context -> setSeason(
-                            context.getSource(), StringArgumentType.getString(context, "season"), false)
+                            context.getSource(), StringArgumentType.getString(context, "season"))
                         )
                         .then(literal("confirm")
                             .executes(context -> setSeason(
                                 context.getSource(), StringArgumentType.getString(context, "season"), true)
+                            )
+                            .then(argument("args", StringArgumentType.greedyString())
+                                    .suggests((context, builder) -> suggestArgs(SeasonChanger.AVAILABLE_SEASON_ARGS, builder))
+                                    .executes(context -> setSeason(
+                                            context.getSource(), StringArgumentType.getString(context, "season"), true, StringArgumentType.getString(context, "args"))
+                                    )
                             )
                         )
                     )
@@ -106,53 +154,83 @@ public class LifeSeriesCommand extends Command {
         dispatcher.register(literal("ls").redirect(lifeseriesTree.build()));
     }
 
+    static CompletableFuture<Suggestions> suggestArgs(final Iterable<String> values, final SuggestionsBuilder builder) {
+        String prefix = builder.getRemaining();
+        String lowerPrefix = prefix.toLowerCase(Locale.ROOT);
+        String suggestPrefix = "";
+        if (lowerPrefix.contains(" ")) {
+            suggestPrefix = prefix.substring(0,prefix.lastIndexOf(" ")+1);
+            lowerPrefix = lowerPrefix.substring(lowerPrefix.lastIndexOf(" ")+1);
+        }
+        String fullLowerPrefix = prefix.toLowerCase(Locale.ROOT);
+
+        for(String name : values) {
+            String lowerName = name.toLowerCase(Locale.ROOT);
+            if (!fullLowerPrefix.contains(lowerName+" ") && SharedSuggestionProvider.matchesSubStr(lowerPrefix, lowerName)) {
+                builder.suggest(suggestPrefix+name);
+            }
+        }
+
+        return builder.buildFuture();
+    }
+
     private int enableOrDisable(CommandSourceStack source, boolean disabled) {
-        OtherUtils.sendCommandFeedback(source, TextUtils.format("The Life Series has been {}", disabled ? "disabled" : "enabled"));
-        Main.setDisabled(disabled);
+        sendCommandFeedback(source, ModifiableText.SERIES_DISABLE.get(disabled ? "disabled" : "enabled"));
+        LifeSeries.setDisabled(disabled);
         return 1;
     }
 
     public int chooseSeason(CommandSourceStack source) {
         if (checkBanned(source)) return -1;
         if (source.getPlayer() == null) return -1;
-        if (!NetworkHandlerServer.wasHandshakeSuccessful(source.getPlayer())) {
-            source.sendFailure(Component.nullToEmpty("You must have the Life Series mod installed §nclient-side§c to open the season selection GUI."));
-            source.sendFailure(Component.nullToEmpty("Use the '/lifeseries setSeries <season>' command instead."));
+        if (!LifeSeriesNetworkHandlerServer.wasHandshakeSuccessful(source.getPlayer())) {
+            sendCommandFailure(source, Component.nullToEmpty("You must have the Life Series mod installed §nclient-side§c to open the season selection GUI."));
+            sendCommandFailure(source, Component.nullToEmpty("Use the '/lifeseries setSeries <season>' command instead."));
             return -1;
         }
-        OtherUtils.sendCommandFeedback(source, Component.nullToEmpty("§7Opening the season selection GUI..."));
-        NetworkHandlerServer.sendStringPacket(source.getPlayer(), PacketNames.SELECT_SEASON, currentSeason.getSeason().getId());
+        sendCommandFeedback(source, ModifiableText.SEASON_SELECTION_GUI.get());
+        SimplePackets.SELECT_SEASON.sendToClient(currentSeason.getSeason().getId(), source.getPlayer());
         return 1;
+    }
+
+    public int setSeason(CommandSourceStack source, String setTo) {
+        return setSeason(source, setTo, false);
     }
 
     public int setSeason(CommandSourceStack source, String setTo, boolean confirmed) {
+        return setSeason(source, setTo, confirmed, "");
+    }
+
+    public int setSeason(CommandSourceStack source, String setTo, boolean confirmed, String args) {
         if (checkBanned(source)) return -1;
         if (!ALLOWED_SEASON_NAMES.contains(setTo)) {
-            source.sendFailure(Component.nullToEmpty("That is not a valid season!"));
-            source.sendFailure(TextUtils.formatPlain("You must choose one of the following: {}", ALLOWED_SEASON_NAMES));
+            sendCommandFailure(source, ModifiableText.SEASON_INVALID.get());
+            sendCommandFailure(source, ModifiableText.SEASON_INVALID_HELP.get(ALLOWED_SEASON_NAMES));
             return -1;
         }
-        if (confirmed) {
-            setSeasonFinal(source, setTo);
+        if (confirmed || LifeSeries.isSeason(Seasons.UNASSIGNED)) {
+            setSeasonFinal(source, setTo, args);
         }
         else {
-            if (currentSeason.getSeason() == Seasons.UNASSIGNED) {
-                setSeasonFinal(source, setTo);
-            }
-            else {
-                OtherUtils.sendCommandFeedbackQuiet(source, Component.nullToEmpty("§7WARNING: you have already selected a season, changing it might cause some saved data to be lost (lives, ...)"));
-                OtherUtils.sendCommandFeedbackQuiet(source, Component.nullToEmpty("§7If you are sure, use '§f/lifeseries setSeries <season> confirm§7'"));
-            }
+            sendCommandFeedbackQuiet(source, ModifiableText.SEASON_SELECT_WARNING.get());
         }
         return 1;
     }
 
-    public void setSeasonFinal(CommandSourceStack source, String setTo) {
-        boolean prevTickFreeze = Session.TICK_FREEZE_NOT_IN_SESSION;
-        if (Main.changeSeasonTo(setTo)) {
-            OtherUtils.sendCommandFeedback(source, TextUtils.format("§7Changing the season to {}§7...", setTo));
-            PlayerUtils.broadcastMessage(TextUtils.format("Successfully changed the season to {}",setTo).withStyle(ChatFormatting.GREEN));
-            boolean currentTickFreeze = Session.TICK_FREEZE_NOT_IN_SESSION;
+    public void setSeasonFinal(CommandSourceStack source, String setTo, String argsStr) {
+        boolean prevTickFreeze = Session.TICK_FREEZE_NOT_IN_SESSION.get();
+
+        Seasons currentSeason = LifeSeries.getSeason();
+        Seasons season = Seasons.getSeasonFromStringName(setTo);
+        SeasonChanger.ChangeSeasonArgs args = SeasonChanger.parseChangeSeasonArgs(argsStr);
+
+        if (args.showChatMessage()) sendCommandFeedback(source, ModifiableText.SEASON_CHANGING.get(setTo));
+
+        SeasonChanger.preChangeEvent(currentSeason, season);
+        if (SeasonChanger.changeSeasonTo(season, args)) {
+            SeasonChanger.postChangeEvent(currentSeason, season);
+            if (args.showChatMessage()) PlayerUtils.broadcastMessage(ModifiableText.SEASON_CHANGED.get(setTo));
+            boolean currentTickFreeze = Session.TICK_FREEZE_NOT_IN_SESSION.get();
             if (prevTickFreeze != currentTickFreeze) {
                 OtherUtils.setFreezeGame(currentTickFreeze);
             }
@@ -165,28 +243,92 @@ public class LifeSeriesCommand extends Command {
         if (self == null) {
             return -1;
         }
-        if (!NetworkHandlerServer.wasHandshakeSuccessful(self)) {
-            source.sendFailure(Component.nullToEmpty("You must have the Life Series mod installed §nclient-side§c to open the config GUI."));
-            source.sendFailure(Component.nullToEmpty("Either install the mod on the client on modify the config folder."));
+        if (!LifeSeriesNetworkHandlerServer.wasHandshakeSuccessful(self)) {
+            sendCommandFailure(source, Component.nullToEmpty("You must have the Life Series mod installed §nclient-side§c to open the config GUI."));
+            sendCommandFailure(source, Component.nullToEmpty("Either install the mod on the client or modify the config folder."));
             return -1;
         }
 
-        NetworkHandlerServer.sendStringPacket(self, PacketNames.CLEAR_CONFIG,"");
-        if (PermissionManager.isAdmin(self) && currentSeason.getSeason() != Seasons.UNASSIGNED) {
-            Main.seasonConfig.sendConfigTo(self);
-            OtherUtils.sendCommandFeedback(source, Component.nullToEmpty("§7Opening the config GUI..."));
+        if (seasonConfig.hasPermissionsToOpen(self)) {
+            sendCommandFeedback(source, ModifiableText.CONFIG_GUI_OPENING.get());
         }
         else {
-            OtherUtils.sendCommandFeedbackQuiet(source, Component.nullToEmpty("§7Opening the config GUI..."));
+            sendCommandFeedbackQuiet(source, ModifiableText.CONFIG_GUI_OPENING.get());
         }
-        NetworkHandlerServer.sendStringPacket(self, PacketNames.OPEN_CONFIG,"");
+        seasonConfig.openGuiFor(self);
+        return 1;
+    }
+
+    public int configSetEvent(CommandSourceStack source, String key, String canceled, String command) {
+        if (checkBanned(source)) return -1;
+        seasonConfig.setProperty(key, command);
+        seasonConfig.setProperty(key+"_canceled", String.valueOf(canceled.equalsIgnoreCase("override")));
+        DatapackIntegration.reload();
+        sendCommandFeedback(source, ModifiableText.CONFIG_SETEVENT.get(key));
+        return 1;
+    }
+
+    public int configGet(CommandSourceStack source, String key) {
+        if (checkBanned(source)) return 0;
+        String value = seasonConfig.getProperty(key);
+        boolean nullValue = value == null;
+        if (nullValue) value = "null";
+        sendCommandFeedbackQuiet(source, ModifiableText.CONFIG_GET.get(key, value));
+
+        try {
+            return Integer.parseInt(value);
+        }catch(Exception ignored) {}
+
+        return nullValue ? 0 : 1;
+    }
+
+    public int configChanges(CommandSourceStack source) {
+        if (checkBanned(source)) return -1;
+
+        if (LifeSeriesNetworkHandlerServer.configChanges.isEmpty()) {
+            sendCommandFailure(source, ModifiableText.CONFIG_MODIFY_NONE.get());
+            return -1;
+        }
+
+        MutableComponent changes = ModifiableText.CONFIG_MODIFY_HEADER.get().copy();
+        for (Component component : LifeSeriesNetworkHandlerServer.configChanges) {
+            changes.append(component);
+        }
+
+        sendCommandFeedbackQuiet(source, changes);
+
+        return 1;
+    }
+
+    public int configSet(CommandSourceStack source, String key, String value) {
+        if (checkBanned(source)) return -1;
+
+        if (value.equalsIgnoreCase("\"\"")) value = "";
+
+        ConfigurableValue<?> configurableValue = seasonConfig.getValue(key);
+        if (configurableValue != null) {
+            try {
+                configurableValue.setFromString(value);
+            } catch (Exception e) {
+                sendCommandFailure(source, Component.nullToEmpty("Invalid value '" + value + "' for " + key));
+                return -1;
+            }
+        }
+        else {
+            seasonConfig.setProperty(key, value);
+        }
+
+        sendCommandFeedback(source, ModifiableText.CONFIG_SET.get(key));
+
+        LifeSeriesNetworkHandlerServer.updatedConfigThisTickFromCommand = true;
+        LifeSeriesNetworkHandlerServer.updatedConfigThisTick = true;
         return 1;
     }
 
     public int getWorlds(CommandSourceStack source) {
         if (checkBanned(source)) return -1;
-        Component worldSavesText = TextUtils.format("§7If you want to play on the exact same world seeds as Grian did, click {}§7 to open a dropbox where you can download the pre-made worlds.", TextUtils.openURLText("https://www.dropbox.com/scl/fo/jk9fhqx0jjbgeo2qa6v5i/AOZZxMx6S7MlS9HrIRJkkX4?rlkey=2khwcnf2zhgi6s4ik01e3z9d0&st=ghw1d8k6&dl=0"));
-        OtherUtils.sendCommandFeedbackQuiet(source, worldSavesText);
+        Component worldSavesText = TextUtils.format("§7If you want to play on the exact same world seeds as Grian did, click {}§7 to open a dropbox where you can download the pre-made worlds.", ActionText.hereTextOpenURL("https://www.dropbox.com/scl/fo/jk9fhqx0jjbgeo2qa6v5i/AOZZxMx6S7MlS9HrIRJkkX4?rlkey=2khwcnf2zhgi6s4ik01e3z9d0&st=ghw1d8k6&dl=0"));
+        sendCommandFeedbackQuiet(source, worldSavesText);
         return 1;
     }
 
@@ -198,21 +340,21 @@ public class LifeSeriesCommand extends Command {
 
     public int wiki(CommandSourceStack source) {
         if (checkBanned(source)) return -1;
-        Component text = TextUtils.format("§7Click {}§7 to open the Life Series Mod wiki", TextUtils.openURLText("https://mat0u5.github.io/LifeSeries-docs"));
-        OtherUtils.sendCommandFeedbackQuiet(source, text);
+        Component text = TextUtils.format("§7Click {}§7 to open the Life Series Mod wiki", ActionText.hereTextOpenURL("https://mat0u5.github.io/LifeSeries-docs"));
+        sendCommandFeedbackQuiet(source, text);
         return 1;
     }
 
     public int getDiscord(CommandSourceStack source) {
         if (checkBanned(source)) return -1;
-        Component text = TextUtils.format("§7Click {}§7 to join the mod development discord if you have any questions, issues, requests, or if you just want to hang out :)", TextUtils.openURLText("https://discord.gg/QWJxfb4zQZ"));
-        OtherUtils.sendCommandFeedbackQuiet(source, text);
+        Component text = TextUtils.format("§7Click {}§7 to join the mod development discord if you have any questions, issues, requests, or if you just want to hang out :)", ActionText.hereTextOpenURL("https://discord.gg/QWJxfb4zQZ"));
+        sendCommandFeedbackQuiet(source, text);
         return 1;
     }
 
     public int getSeason(CommandSourceStack source) {
         if (checkBanned(source)) return -1;
-        OtherUtils.sendCommandFeedbackQuiet(source, TextUtils.format("Current season: {}", currentSeason.getSeason().getId()));
+        sendCommandFeedbackQuiet(source, ModifiableText.SEASON_GET.get(currentSeason.getSeason().getId()));
         if (source.getPlayer() != null) {
             currentSeason.sendSetSeasonPacket(source.getPlayer());
         }
@@ -221,22 +363,21 @@ public class LifeSeriesCommand extends Command {
 
     public int getVersion(CommandSourceStack source) {
         if (checkBanned(source)) return -1;
-        OtherUtils.sendCommandFeedbackQuiet(source, TextUtils.format("Mod version: {}",Main.MOD_VERSION));
+        sendCommandFeedbackQuiet(source, ModifiableText.MOD_VERSION.get(LifeSeries.MOD_VERSION));
         return 1;
     }
 
     public int reload(CommandSourceStack source) {
         if (checkBanned(source)) return -1;
-        OtherUtils.sendCommandFeedback(source, Component.nullToEmpty("§7Reloading the Life Series..."));
+        sendCommandFeedback(source, ModifiableText.MOD_RELOAD.get());
         OtherUtils.reloadServer();
         return 1;
     }
 
     public int getCredits(CommandSourceStack source) {
         if (checkBanned(source)) return -1;
-        OtherUtils.sendCommandFeedbackQuiet(source, Component.nullToEmpty("§7The Life Series was originally created by §fGrian§7" +
-                ", and this mod, created by §fMat0u5§7, aims to recreate every single season one-to-one."));
-        OtherUtils.sendCommandFeedbackQuiet(source, Component.nullToEmpty("§7This mod uses sounds created by §fOli (TheOrionSound)§7, and uses recreated snail model (first created by §fDanny§7), and a recreated trivia bot model (first created by §fHoffen§7)."));
+        Component text = TextUtils.format("§7Click {}§7 to open the full Life Series Mod Credits", ActionText.hereTextOpenURL("https://mat0u5.github.io/LifeSeries-docs/other/credits"));
+        sendCommandFeedbackQuiet(source, text);
         return 1;
     }
 }

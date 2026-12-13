@@ -2,81 +2,98 @@ package net.mat0u5.lifeseries.entity.triviabot.server.trivia;
 
 import net.mat0u5.lifeseries.compatibilities.CompatibilityManager;
 import net.mat0u5.lifeseries.compatibilities.voicechat.VoicechatMain;
+import net.mat0u5.lifeseries.config.modifiable.ModifiableSound;
+import net.mat0u5.lifeseries.config.modifiable.ModifiableText;
 import net.mat0u5.lifeseries.entity.snail.Snail;
 import net.mat0u5.lifeseries.entity.triviabot.TriviaBot;
 import net.mat0u5.lifeseries.entity.triviabot.server.TriviaBotPathfinding;
-import net.mat0u5.lifeseries.network.NetworkHandlerServer;
+import net.mat0u5.lifeseries.network.packets.simple.SimplePackets;
 import net.mat0u5.lifeseries.registries.MobRegistry;
+import net.mat0u5.lifeseries.seasons.season.wildlife.WildLifeConfig;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.Wildcard;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.SizeShifting;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.trivia.TriviaQuestion;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.trivia.TriviaWildcard;
-import net.mat0u5.lifeseries.utils.enums.PacketNames;
-import net.mat0u5.lifeseries.utils.other.*;
-import net.mat0u5.lifeseries.utils.player.AttributeUtils;
+import net.mat0u5.lifeseries.utils.interfaces.IPlayer;
+import net.mat0u5.lifeseries.utils.other.IdentifierHelper;
+import net.mat0u5.lifeseries.utils.other.OtherUtils;
+import net.mat0u5.lifeseries.utils.other.TaskScheduler;
+import net.mat0u5.lifeseries.utils.other.WeightedRandomizer;
 import net.mat0u5.lifeseries.utils.player.PlayerUtils;
+import net.mat0u5.lifeseries.utils.world.DatapackIntegration;
 import net.mat0u5.lifeseries.utils.world.ItemSpawner;
-import net.mat0u5.lifeseries.utils.world.ItemStackUtils;
-import net.mat0u5.lifeseries.utils.world.LevelUtils;
+import net.mat0u5.matlib.config.entry.ConfigRef;
+import net.mat0u5.matlib.utils.other.RegistryUtils;
+import net.mat0u5.matlib.utils.other.TextUtils;
+import net.mat0u5.matlib.utils.other.Time;
+import net.mat0u5.matlib.utils.other.Tuple;
+import net.mat0u5.matlib.utils.player.AttributeUtils;
+import net.mat0u5.matlib.utils.world.ItemStackUtils;
+import net.mat0u5.matlib.utils.world.LevelUtils;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
-import net.minecraft.core.particles.ParticleOptions;
+import net.minecraft.core.Registry;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvent;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
-import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.animal.bee.Bee;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.phys.Vec3;
+
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
-import static net.mat0u5.lifeseries.Main.blacklist;
-import static net.mat0u5.lifeseries.Main.server;
+
+import static net.mat0u5.lifeseries.LifeSeries.blacklist;
+import static net.mat0u5.lifeseries.LifeSeries.seasonConfig;
+import static net.mat0u5.matlib.MatLib.server;
 
 //? if <= 1.20.3 {
-/*import net.minecraft.core.particles.DustParticleOptions;
-*///?} else {
+//import net.minecraft.core.particles.DustParticleOptions;
+//?} else {
 import net.minecraft.core.particles.ColorParticleOption;
 //?}
-
 //? if >= 1.20.5 {
 import net.minecraft.core.component.DataComponents;
 //?}
-
 //? if > 1.21.9
 import net.minecraft.world.entity.EntityReference;
-
-//? if <= 1.21.9 {
-/*import net.minecraft.world.entity.animal.Bee;
-import org.apache.http.util.EntityUtils;
-import org.joml.Vector3f;
-*///?} else {
-import net.minecraft.world.entity.animal.bee.Bee;
+//? if <= 1.20.3
+//import org.joml.Vector3f;
+//? if <= 26.1 {
+//import net.minecraft.world.entity.EntityType;
+//?} else {
+import net.minecraft.world.entity.EntityTypes;
 //?}
 
 public class WildLifeTriviaHandler extends TriviaHandler {
+    private static int AUTO_OPEN_TIME = Time.seconds(120).getTicks();
+    private static int AUTO_OPEN_NEAR_PLAYER_TIME = Time.seconds(15).getTicks();
+    private long ticks = 0;
+    private long ticksNearPlayer = 0;
+
     public WildLifeTriviaHandler(TriviaBot bot) {
         super(bot);
     }
 
     public static ItemSpawner itemSpawner;
     public int snailTransformation = 0;
-    public static int EASY_TIME = 180;
-    public static int NORMAL_TIME = 240;
-    public static int HARD_TIME = 300;
+    public static final ConfigRef<Integer> EASY_TIME = ConfigRef.of(() -> WildLifeConfig.get().WILDCARD_TRIVIA_SECONDS_EASY);
+    public static final ConfigRef<Integer> NORMAL_TIME = ConfigRef.of(() -> WildLifeConfig.get().WILDCARD_TRIVIA_SECONDS_NORMAL);
+    public static final ConfigRef<Integer> HARD_TIME = ConfigRef.of(() -> WildLifeConfig.get().WILDCARD_TRIVIA_SECONDS_HARD);
 
     public void tick() {
         super.tick();
@@ -115,13 +132,41 @@ public class WildLifeTriviaHandler extends TriviaHandler {
                 if (!bot.ranOutOfTime()) {
                     ServerPlayer boundPlayer = bot.serverData.getBoundPlayer();
                     if (boundPlayer != null) {
-                        NetworkHandlerServer.sendStringPacket(boundPlayer, PacketNames.RESET_TRIVIA, "true");
+                        SimplePackets.RESET_TRIVIA.sendToClient(boundPlayer);
+                        DatapackIntegration.EVENT_TRIVIA_FAIL_TIME.trigger(List.of(
+                                new DatapackIntegration.Events.MacroEntry("Player", boundPlayer.getScoreboardName()),
+                                new DatapackIntegration.Events.MacroEntry("TriviaBot", bot.getStringUUID())
+                        ));
                     }
                 }
                 bot.setRanOutOfTime(true);
             }
             if (snailTransformation > 66) {
                 transformIntoSnail();
+            }
+        }
+
+
+        float distanceToPlayer = 1000;
+        ServerPlayer player = bot.serverData.getBoundPlayer();
+        if (player != null) {
+            distanceToPlayer = bot.distanceTo(player);
+        }
+
+        ticks++;
+        if (distanceToPlayer <= 4) ticksNearPlayer++;
+        if (player != null && !bot.interactedWith()) {
+            if (ticks > AUTO_OPEN_TIME) {
+                if (distanceToPlayer <= 4) {
+                    startTrivia(player);
+                }
+                else {
+                    bot.pathfinding.fakeTeleportToPlayer();
+                    startTrivia(player);
+                }
+            }
+            if (ticksNearPlayer > AUTO_OPEN_NEAR_PLAYER_TIME) {
+                startTrivia(player);
             }
         }
     }
@@ -144,9 +189,9 @@ public class WildLifeTriviaHandler extends TriviaHandler {
 
     public void setTimeBasedOnDifficulty(int difficulty) {
         timeToComplete = difficulty * 60 + 120;
-        if (difficulty == 1) timeToComplete = EASY_TIME;
-        if (difficulty == 2) timeToComplete = NORMAL_TIME;
-        if (difficulty == 3) timeToComplete = HARD_TIME;
+        if (difficulty == 1) timeToComplete = EASY_TIME.get();
+        if (difficulty == 2) timeToComplete = NORMAL_TIME.get();
+        if (difficulty == 3) timeToComplete = HARD_TIME.get();
     }
 
     public void transformIntoSnail() {
@@ -155,11 +200,7 @@ public class WildLifeTriviaHandler extends TriviaHandler {
             if (triviaSnail != null) {
                 triviaSnail.serverData.setBoundPlayer(bot.serverData.getBoundPlayer());
                 triviaSnail.serverData.setFromTrivia();
-                //? if <= 1.20.3 {
-                /*triviaSnail.playSound(SoundEvents.GENERIC_EXPLODE, 0.5f, 2);
-                *///?} else {
-                triviaSnail.playSound(SoundEvents.GENERIC_EXPLODE.value(), 0.5f, 2);
-                //?}
+                triviaSnail.playSound(ModifiableSound.WILDLIFE_TRIVIA_SNAIL_TRANSFORM.get(), 0.5f, 2);
                 ServerLevel level = (ServerLevel) triviaSnail.level();
                 Vec3 pos = bot.position();
                 level.sendParticles(
@@ -176,10 +217,8 @@ public class WildLifeTriviaHandler extends TriviaHandler {
     public boolean handleAnswer(int answer) {
         if (super.handleAnswer(answer)) {
             bot.setAnalyzingTime(42);
-            PlayerUtils.playSoundWithSourceToPlayers(
-                    PlayerUtils.getAllPlayers(), bot,
-                    SoundEvent.createVariableRangeEvent(IdentifierHelper.vanilla("wildlife_trivia_analyzing")),
-                    SoundSource.NEUTRAL, 1f, 1);
+
+            ModifiableSound.WILDLIFE_TRIVIA_ANALYZING.playWithSource(PlayerUtils.getAllPlayers(), bot, SoundSource.NEUTRAL, 1f, 1);
             return true;
         }
         return false;
@@ -192,10 +231,7 @@ public class WildLifeTriviaHandler extends TriviaHandler {
         TaskScheduler.scheduleTask(198, this::spawnItemForPlayer);
         TaskScheduler.scheduleTask(213, this::blessPlayer);
         TaskScheduler.scheduleTask(72, () -> {
-            PlayerUtils.playSoundWithSourceToPlayers(
-                    PlayerUtils.getAllPlayers(), bot,
-                    SoundEvent.createVariableRangeEvent(IdentifierHelper.vanilla("wildlife_trivia_correct")),
-                    SoundSource.NEUTRAL, 1f, 1);
+            ModifiableSound.WILDLIFE_TRIVIA_CORRECT.playWithSource(PlayerUtils.getAllPlayers(), bot, SoundSource.NEUTRAL, 1f, 1);
         });
     }
 
@@ -203,17 +239,14 @@ public class WildLifeTriviaHandler extends TriviaHandler {
         super.answeredIncorrect();
         TaskScheduler.scheduleTask(210, this::cursePlayer);
         TaskScheduler.scheduleTask(72, () -> {
-            PlayerUtils.playSoundWithSourceToPlayers(
-                    PlayerUtils.getAllPlayers(), bot,
-                    SoundEvent.createVariableRangeEvent(IdentifierHelper.vanilla("wildlife_trivia_incorrect")),
-                    SoundSource.NEUTRAL, 1f, 1);
+            ModifiableSound.WILDLIFE_TRIVIA_INCORRECT.playWithSource(PlayerUtils.getAllPlayers(), bot, SoundSource.NEUTRAL, 1f, 1);
         });
     }
 
     public void cursePlayer() {
         ServerPlayer player = bot.serverData.getBoundPlayer();
         if (player == null) return;
-        player.ls$playNotifySound(SoundEvents.ELDER_GUARDIAN_CURSE, SoundSource.MASTER, 0.2f, 1f);
+        ModifiableSound.WILDLIFE_TRIVIA_CURSE.play(player, 0.2f, 1f);
         ServerLevel level = (ServerLevel) bot.level();
         Vec3 pos = bot.position();
 
@@ -232,15 +265,15 @@ public class WildLifeTriviaHandler extends TriviaHandler {
         //?}
         int minCurseNum = 0;
         //? if < 1.21 {
-        /*minCurseNum = 1;
-        *///?}
+        //minCurseNum = 1;
+        //?}
         int numOfCurses = 9;
         //? if <= 1.20.3 {
-        /*numOfCurses--;
-        *///?}
+        //numOfCurses--;
+        //?}
         if (CompatibilityManager.voicechatLoaded() && VoicechatMain.isConnectedToSVC(player.getUUID())) numOfCurses = 10;
 
-        Integer punishmentWeight = player.ls$getLives();
+        Integer punishmentWeight = ((IPlayer) player).ls$getLives();
         if (punishmentWeight == null) punishmentWeight = 1;
         if (difficulty == 1) punishmentWeight++;
         if (difficulty == 3) punishmentWeight--;
@@ -298,68 +331,80 @@ public class WildLifeTriviaHandler extends TriviaHandler {
         }
     }
 
-    //? if <= 1.20.3 {
-    /*private static final List<MobEffect> blessEffects = List.of(
-    *///?} else {
-    private static final List<Holder<MobEffect>> blessEffects = List.of(
-    //?}
-            //? if <= 1.21.4 {
-            /*MobEffects.MOVEMENT_SPEED,
-            MobEffects.DIG_SPEED,
-            MobEffects.DAMAGE_BOOST,
-            MobEffects.JUMP,
-            MobEffects.DAMAGE_RESISTANCE,
-            *///?} else {
-            MobEffects.SPEED,
-            MobEffects.HASTE,
-            MobEffects.STRENGTH,
-            MobEffects.JUMP_BOOST,
-            MobEffects.RESISTANCE,
-            //?}
+    public static void reload() {
+        loadedBlessEffects = null;
+        loadBlessEffects();
+    }
 
-            MobEffects.REGENERATION,
-            MobEffects.FIRE_RESISTANCE,
-            MobEffects.WATER_BREATHING,
-            MobEffects.NIGHT_VISION,
-            MobEffects.HEALTH_BOOST,
-            MobEffects.ABSORPTION
-    );
+    public static List<String> loadBlessEffects() {
+        if (seasonConfig == null) return new ArrayList<>();
+        return new ArrayList<>(WildLifeConfig.get().WILDCARD_TRIVIA_EFFECTS.get());
+    }
+
+    //? if <= 1.20.3 {
+    //private static List<MobEffect> loadedBlessEffects;
+    //?} else {
+    private static List<Holder<MobEffect>> loadedBlessEffects;
+    //?}
+
+    //? if <= 1.20.3 {
+    //public static List<MobEffect> getBlessEffects() {
+     //?} else {
+    public static List<Holder<MobEffect>> getBlessEffects() {
+        //?}
+        if (server == null) return new ArrayList<>();
+
+        if (loadedBlessEffects != null) return loadedBlessEffects;
+        //? if <= 1.20.3 {
+        //List<MobEffect> newList = new ArrayList<>();
+         //?} else {
+        List<Holder<MobEffect>> newList = new ArrayList<>();
+        //?}
+
+        Registry<MobEffect> effectsRegistry = server.registryAccess()
+                //? if <=1.21 {
+                //.registryOrThrow(ResourceKey.createRegistryKey(IdentifierHelper.vanilla("mob_effect")));
+                 //?} else
+                .lookupOrThrow(ResourceKey.createRegistryKey(IdentifierHelper.vanilla("mob_effect")));
+
+        for (String potionId : loadBlessEffects()) {
+            try {
+                MobEffect effect = RegistryUtils.resolveRegistryEntry(effectsRegistry, potionId);
+                if (effect != null) {
+                    //? if <= 1.20.3 {
+                    //newList.add(effect);
+                     //?} else {
+                    newList.add(effectsRegistry.wrapAsHolder(effect));
+                    //?}
+                }
+            } catch (Exception e) {
+                OtherUtils.throwError("[CONFIG] " + e.getMessage());
+            }
+        }
+
+        loadedBlessEffects = newList;
+        return newList;
+    }
+
     public void blessPlayer() {
         ServerPlayer player = bot.serverData.getBoundPlayer();
         if (player == null) return;
         player.sendSystemMessage(Component.empty());
+
+        var availableEffects = new ArrayList<>(getBlessEffects());
+        if (blacklist != null) availableEffects.removeAll(blacklist.getBannedEffects());
+
         for (int i = 0; i < 3; i++) {
-            int attempts = 0;
-            //? if <= 1.20.3 {
-            /*MobEffect effect = null;
-            *///?} else {
-            Holder<MobEffect> effect = null;
-             //?}
-            while (effect == null && attempts < 50) {
-                attempts++;
-                //? if <= 1.20.3 {
-                /*MobEffect pickedEffect = blessEffects.get(player.getRandom().nextInt(blessEffects.size()));
-                *///?} else {
-                Holder<MobEffect> pickedEffect = blessEffects.get(player.getRandom().nextInt(blessEffects.size()));
-                //?}
-                if (blacklist != null && blacklist.getBannedEffects().contains(pickedEffect)) {
-                    continue;
-                }
-                effect = pickedEffect;
-            }
+            if (availableEffects.isEmpty()) continue;
+            Collections.shuffle(availableEffects);
+            var effect = availableEffects.get(player.getRandom().nextInt(availableEffects.size()));
             if (effect == null) continue;
+            availableEffects.remove(effect);
             int amplifier;
-            //? if <= 1.21.4 {
-            /*if (effect == MobEffects.FIRE_RESISTANCE || effect == MobEffects.WATER_BREATHING || effect == MobEffects.NIGHT_VISION ||
-                    effect == MobEffects.REGENERATION || effect == MobEffects.DAMAGE_BOOST || effect == MobEffects.HEALTH_BOOST || effect == MobEffects.DAMAGE_RESISTANCE) {
-                amplifier = 0;
-            }
-            *///?} else {
             if (effect == MobEffects.FIRE_RESISTANCE || effect == MobEffects.WATER_BREATHING || effect == MobEffects.NIGHT_VISION ||
                     effect == MobEffects.REGENERATION || effect == MobEffects.STRENGTH || effect == MobEffects.HEALTH_BOOST || effect == MobEffects.RESISTANCE) {
                 amplifier = 0;
             }
-            //?}
             else {
                 amplifier = player.getRandom().nextInt(4);
             }
@@ -372,11 +417,12 @@ public class WildLifeTriviaHandler extends TriviaHandler {
 
             String romanNumeral = TextUtils.toRomanNumeral(amplifier + 1);
             //? if <= 1.20.3 {
-            /*Component effectName = effect.getDisplayName();
-            *///?} else {
+            //Component effectName = effect.getDisplayName();
+            //?} else {
             Component effectName = Component.translatable(effect.value().getDescriptionId());
             //?}
-            player.sendSystemMessage(TextUtils.formatLoosely(" §a§l+ §7{}§6 {}", effectName, romanNumeral));
+            ((IPlayer) player).ls$message(ModifiableText.WILDLIFE_TRIVIA_RECEIVE_EFFECT.get(effectName, romanNumeral));
+
         }
         player.sendSystemMessage(Component.empty());
     }
@@ -466,7 +512,7 @@ public class WildLifeTriviaHandler extends TriviaHandler {
 
     public static void curseRavager(ServerPlayer player, BlockPos pos) {
         BlockPos spawnPos = TriviaBotPathfinding.getBlockPosNearPlayer(player, pos, 5);
-        LevelUtils.spawnEntity(EntityType.RAVAGER, player.ls$getServerLevel(), spawnPos);
+        LevelUtils.spawnEntity(EntityTypes.RAVAGER, ((IPlayer) player).ls$getServerLevel(), spawnPos);
     }
 
     //? if >= 1.21 {
@@ -491,7 +537,7 @@ public class WildLifeTriviaHandler extends TriviaHandler {
 
     public static void curseBindingArmor(ServerPlayer player) {
         for (ItemStack item : PlayerUtils.getArmorItems(player)) {
-            ItemStackUtils.spawnItemForPlayer(player.ls$getServerLevel(), player.position(), item.copy(), player);
+            ItemStackUtils.spawnItemForPlayer(((IPlayer) player).ls$getServerLevel(), player.position(), item.copy(), player);
         }
         ItemStack head = Items.LEATHER_HELMET.getDefaultInstance();
         ItemStack chest = Items.LEATHER_CHESTPLATE.getDefaultInstance();
@@ -523,26 +569,26 @@ public class WildLifeTriviaHandler extends TriviaHandler {
     public static void curseHearts(ServerPlayer player) {
         cursedHeartPlayers.add(player.getUUID());
         double newHealth = Math.max(player.getMaxHealth()-7, 1);
-        AttributeUtils.setMaxPlayerHealth(player, newHealth);
+        AttributeUtils.MAX_HEALTH.of(player).set(newHealth);
     }
 
     public static final List<UUID> cursedMoonJumpPlayers = new ArrayList<>();
     public static void curseMoonjump(ServerPlayer player) {
         cursedMoonJumpPlayers.add(player.getUUID());
         //? if >= 1.21.5 {
-        AttributeUtils.setJumpStrength(player, 0.85);
+        AttributeUtils.JUMP_STRENGTH.of(player).set(0.85);
         //?} else {
-        /*AttributeUtils.setJumpStrength(player, 0.76);
-        *///?}
+        //AttributeUtils.JUMP_STRENGTH.of(player).set(0.76);
+        //?}
     }
 
     public static void curseBeeswarm(ServerPlayer player, BlockPos pos) {
         BlockPos spawnPos = TriviaBotPathfinding.getBlockPosNearPlayer(player, pos, 1);
-        Bee bee1 = LevelUtils.spawnEntity(EntityType.BEE, player.ls$getServerLevel(), spawnPos);
-        Bee bee2 = LevelUtils.spawnEntity(EntityType.BEE, player.ls$getServerLevel(), spawnPos);
-        Bee bee3 = LevelUtils.spawnEntity(EntityType.BEE, player.ls$getServerLevel(), spawnPos);
-        Bee bee4 = LevelUtils.spawnEntity(EntityType.BEE, player.ls$getServerLevel(), spawnPos);
-        Bee bee5 = LevelUtils.spawnEntity(EntityType.BEE, player.ls$getServerLevel(), spawnPos);
+        Bee bee1 = LevelUtils.spawnEntity(EntityTypes.BEE, ((IPlayer) player).ls$getServerLevel(), spawnPos);
+        Bee bee2 = LevelUtils.spawnEntity(EntityTypes.BEE, ((IPlayer) player).ls$getServerLevel(), spawnPos);
+        Bee bee3 = LevelUtils.spawnEntity(EntityTypes.BEE, ((IPlayer) player).ls$getServerLevel(), spawnPos);
+        Bee bee4 = LevelUtils.spawnEntity(EntityTypes.BEE, ((IPlayer) player).ls$getServerLevel(), spawnPos);
+        Bee bee5 = LevelUtils.spawnEntity(EntityTypes.BEE, ((IPlayer) player).ls$getServerLevel(), spawnPos);
         //? if <= 1.21.9 {
         /*if (bee1 != null) bee1.setPersistentAngerTarget(player.getUUID());
         if (bee2 != null) bee2.setPersistentAngerTarget(player.getUUID());

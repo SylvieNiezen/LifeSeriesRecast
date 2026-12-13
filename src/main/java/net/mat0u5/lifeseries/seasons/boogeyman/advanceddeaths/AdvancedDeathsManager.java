@@ -1,14 +1,15 @@
 package net.mat0u5.lifeseries.seasons.boogeyman.advanceddeaths;
 
+import net.mat0u5.lifeseries.LifeSeries;
 import net.mat0u5.lifeseries.seasons.season.Seasons;
 import net.mat0u5.lifeseries.seasons.season.limitedlife.LimitedLife;
+import net.mat0u5.lifeseries.utils.interfaces.IPlayer;
 import net.mat0u5.lifeseries.utils.player.PlayerUtils;
 import net.minecraft.server.level.ServerPlayer;
 
 import java.util.*;
 
-import static net.mat0u5.lifeseries.Main.currentSeason;
-import static net.mat0u5.lifeseries.Main.livesManager;
+import static net.mat0u5.lifeseries.LifeSeries.livesManager;
 
 public class AdvancedDeathsManager {
     private static final Random rnd = new Random();
@@ -22,7 +23,7 @@ public class AdvancedDeathsManager {
             PlayerAdvancedDeath playerAdvancedDeath = entry.getValue();
 
             ServerPlayer player = PlayerUtils.getPlayer(uuid);
-            Integer playerLives = player == null ? null : player.ls$getLives();
+            Integer playerLives = player == null ? null : ((IPlayer) player).ls$getLives();
             if (player == null || playerAdvancedDeath.queuedDeaths().isEmpty() || playerLives == null
                     || playerLives <= playerAdvancedDeath.lives()) {
                 toRemove.add(uuid);
@@ -47,20 +48,20 @@ public class AdvancedDeathsManager {
     }
 
     public static void setPlayerLives(ServerPlayer player, int lives) {
-        Integer currentLives = player.ls$getLives();
+        Integer currentLives = ((IPlayer) player).ls$getLives();
         if (currentLives == null || currentLives <= lives) {
-            player.ls$setLives(lives);
+            ((IPlayer) player).ls$setLives(lives);
             return;
         }
         int amountOfDeaths = currentLives - lives;
-        if (currentSeason.getSeason() == Seasons.LIMITED_LIFE) {
+        if (LifeSeries.isSeason(Seasons.LIMITED_LIFE)) {
             amountOfDeaths = (int) Math.ceil(((double) amountOfDeaths) / Math.abs(LimitedLife.NEW_DEATH_NORMAL.getSeconds()));
         }
 
         List<AdvancedDeath> queuedPlayerDeaths = getRandomDeaths(player, amountOfDeaths);
 
         if (queuedPlayerDeaths.isEmpty()) {
-            player.ls$setLives(lives);
+            ((IPlayer) player).ls$setLives(lives);
             return;
         }
 
@@ -75,6 +76,14 @@ public class AdvancedDeathsManager {
             PlayerAdvancedDeath playerAdvancedDeath = entry.getValue();
             playerAdvancedDeath.queuedDeaths().get(0).onEnd();
             playerAdvancedDeath.queuedDeaths().remove(0);
+        }
+    }
+
+    public static void resetQueuedDeaths() {
+        for (Map.Entry<UUID, PlayerAdvancedDeath> entry : queuedDeaths.entrySet()) {
+            PlayerAdvancedDeath playerAdvancedDeath = entry.getValue();
+            playerAdvancedDeath.queuedDeaths().get(0).onEnd();
+            playerAdvancedDeath.queuedDeaths().clear();
         }
     }
 

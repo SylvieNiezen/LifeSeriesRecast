@@ -1,13 +1,16 @@
 package net.mat0u5.lifeseries.utils.world;
 
+import net.mat0u5.lifeseries.seasons.season.Seasons;
+import net.mat0u5.lifeseries.seasons.season.limitedlife.LimitedLife;
+import net.mat0u5.lifeseries.seasons.season.limitedlife.LimitedLifeLivesManager;
 import net.mat0u5.lifeseries.seasons.season.secretlife.TaskTypes;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.Wildcards;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.superpowers.Superpowers;
 import net.mat0u5.lifeseries.seasons.session.SessionStatus;
 import net.mat0u5.lifeseries.utils.other.OtherUtils;
-import net.mat0u5.lifeseries.utils.other.TextUtils;
-import net.mat0u5.lifeseries.utils.other.Time;
-import net.mat0u5.lifeseries.utils.player.ScoreboardUtils;
+import net.mat0u5.matlib.utils.other.TextUtils;
+import net.mat0u5.matlib.utils.other.Time;
+import net.mat0u5.matlib.utils.player.ScoreboardUtils;
 import net.minecraft.server.level.ServerPlayer;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -15,13 +18,14 @@ import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 
-import static net.mat0u5.lifeseries.Main.seasonConfig;
+import static net.mat0u5.lifeseries.LifeSeries.seasonConfig;
 
 public class DatapackIntegration {
     private static final String SCOREBOARD_WILDCARDS = "Wildcards";
     private static final String SCOREBOARD_SUPERPOWERS = "PlayerSuperpowers";
     private static final String SCOREBOARD_SESSION_INFO = "Session";
     private static final String SCOREBOARD_TASK_DIFFICULTY = "TaskDifficulty";
+    private static final String SCOREBOARD_LIMITEDLIFE = "LimitedLife";
 
     public static final Events EVENT_PLAYER_JOIN = Events.PLAYER_JOIN;
     public static final Events EVENT_PLAYER_LEAVE = Events.PLAYER_LEAVE;
@@ -35,6 +39,8 @@ public class DatapackIntegration {
     public static final Events EVENT_SESSION_PAUSE = Events.SESSION_PAUSE;
     public static final Events EVENT_SESSION_UNPAUSE = Events.SESSION_UNPAUSE;
     public static final Events EVENT_SESSION_END = Events.SESSION_END;
+    public static final Events EVENT_SEASON_CHANGE_PRE = Events.SEASON_CHANGE_PRE;
+    public static final Events EVENT_SEASON_CHANGE_POST = Events.SEASON_CHANGE_POST;
     public static final Events EVENT_BOOGEYMAN_ADDED = Events.BOOGEYMAN_ADDED;
     public static final Events EVENT_BOOGEYMAN_CURE_REWARD = Events.BOOGEYMAN_CURE_REWARD;
     public static final Events EVENT_BOOGEYMAN_FAIL_REWARD = Events.BOOGEYMAN_FAIL_REWARD;
@@ -51,7 +57,18 @@ public class DatapackIntegration {
     public static final Events EVENT_TRIVIA_BOT_OPEN = Events.TRIVIA_BOT_OPEN;
     public static final Events EVENT_TRIVIA_SUCCEED = Events.TRIVIA_SUCCEED;
     public static final Events EVENT_TRIVIA_FAIL = Events.TRIVIA_FAIL;
+    public static final Events EVENT_TRIVIA_FAIL_TIME = Events.TRIVIA_FAIL_TIME;
     public static final Events EVENT_SUPERPOWER_TRIGGER = Events.SUPERPOWER_TRIGGER;
+    public static final Events EVENT_NICE_LIST_ADD = Events.NICE_LIST_ADD;
+    public static final Events EVENT_NICE_LIST_END = Events.NICE_LIST_END;
+    public static final Events EVENT_NAUGHTY_LIST_ADD = Events.NAUGHTY_LIST_ADD;
+    public static final Events EVENT_NAUGHTY_LIST_END = Events.NAUGHTY_LIST_END;
+    public static final Events EVENT_UNJUSTIFIED_KILL = Events.UNJUSTIFIED_KILL;
+    public static final Events EVENT_JUSTIFIED_KILL = Events.JUSTIFIED_KILL;
+    public static final Events EVENT_SOULMATE_ROLL = Events.SOULMATE_ROLL;
+    public static final Events EVENT_SOULMATE_SET = Events.SOULMATE_SET;
+    public static final Events EVENT_SOULMATE_REMOVE = Events.SOULMATE_REMOVE;
+    public static final Events EVENT_RED_WINTER_START = Events.RED_WINTER_START;
 
     public static void reload() {
         EVENT_PLAYER_JOIN.reload();
@@ -82,8 +99,20 @@ public class DatapackIntegration {
         EVENT_TRIVIA_BOT_OPEN.reload();
         EVENT_TRIVIA_SUCCEED.reload();
         EVENT_TRIVIA_FAIL.reload();
+        EVENT_TRIVIA_FAIL_TIME.reload();
         EVENT_SUPERPOWER_TRIGGER.reload();
-
+        EVENT_NICE_LIST_ADD.reload();
+        EVENT_NICE_LIST_END.reload();
+        EVENT_NAUGHTY_LIST_ADD.reload();
+        EVENT_NAUGHTY_LIST_END.reload();
+        EVENT_UNJUSTIFIED_KILL.reload();
+        EVENT_JUSTIFIED_KILL.reload();
+        EVENT_SOULMATE_ROLL.reload();
+        EVENT_SOULMATE_SET.reload();
+        EVENT_SOULMATE_REMOVE.reload();
+        EVENT_RED_WINTER_START.reload();
+        EVENT_SEASON_CHANGE_PRE.reload();
+        EVENT_SEASON_CHANGE_POST.reload();
     }
 
     public static List<Events> getAllEvents() {
@@ -116,7 +145,20 @@ public class DatapackIntegration {
                 ,EVENT_TRIVIA_BOT_OPEN
                 ,EVENT_TRIVIA_SUCCEED
                 ,EVENT_TRIVIA_FAIL
+                ,EVENT_TRIVIA_FAIL_TIME
                 ,EVENT_SUPERPOWER_TRIGGER
+                ,EVENT_NICE_LIST_ADD
+                ,EVENT_NICE_LIST_END
+                ,EVENT_NAUGHTY_LIST_ADD
+                ,EVENT_NAUGHTY_LIST_END
+                ,EVENT_UNJUSTIFIED_KILL
+                ,EVENT_JUSTIFIED_KILL
+                ,EVENT_SOULMATE_ROLL
+                ,EVENT_SOULMATE_SET
+                ,EVENT_SOULMATE_REMOVE
+                ,EVENT_RED_WINTER_START
+                ,EVENT_SEASON_CHANGE_PRE
+                ,EVENT_SEASON_CHANGE_POST
         );
     }
 
@@ -125,6 +167,17 @@ public class DatapackIntegration {
         ScoreboardUtils.createObjective(SCOREBOARD_SUPERPOWERS);
         ScoreboardUtils.createObjective(SCOREBOARD_SESSION_INFO);
         ScoreboardUtils.createObjective(SCOREBOARD_TASK_DIFFICULTY);
+        ScoreboardUtils.createObjective(SCOREBOARD_LIMITEDLIFE);
+    }
+
+    public static void limlifeTick() {
+        ScoreboardUtils.setScore("TimeBoundaryDefault", SCOREBOARD_LIMITEDLIFE, LimitedLifeLivesManager.DEFAULT_TIME.get());
+        ScoreboardUtils.setScore("TimeBoundaryYellow", SCOREBOARD_LIMITEDLIFE, LimitedLifeLivesManager.YELLOW_TIME.get());
+        ScoreboardUtils.setScore("TimeBoundaryRed", SCOREBOARD_LIMITEDLIFE, LimitedLifeLivesManager.RED_TIME.get());
+        ScoreboardUtils.setScore("TimeKill", SCOREBOARD_LIMITEDLIFE, LimitedLife.NEW_KILL_NORMAL.getSeconds());
+        ScoreboardUtils.setScore("TimeDeath", SCOREBOARD_LIMITEDLIFE, LimitedLife.NEW_DEATH_NORMAL.getSeconds());
+        ScoreboardUtils.setScore("TimeBoogeymanKill", SCOREBOARD_LIMITEDLIFE, LimitedLife.NEW_KILL_BOOGEYMAN.getSeconds());
+        ScoreboardUtils.setScore("TimeBoogeymanDeath", SCOREBOARD_LIMITEDLIFE, LimitedLife.NEW_DEATH_BOOGEYMAN.getSeconds());
     }
 
     public static void initWildcards() {
@@ -164,6 +217,7 @@ public class DatapackIntegration {
         if (type == TaskTypes.EASY) index = 1;
         else if (type == TaskTypes.HARD) index = 2;
         else if (type == TaskTypes.RED) index = 3;
+        else if (type == TaskTypes.FINALE) index = 4;
         ScoreboardUtils.setScore(player, SCOREBOARD_TASK_DIFFICULTY, index);
     }
 
@@ -178,16 +232,36 @@ public class DatapackIntegration {
                 new DatapackIntegration.Events.MacroEntry("Status", String.valueOf(index))
         );
 
-        if (status == SessionStatus.FINISHED) DatapackIntegration.EVENT_SESSION_END.trigger();
+        if (status == SessionStatus.FINISHED && prevStatus != SessionStatus.NOT_STARTED && prevStatus != SessionStatus.FINISHED) DatapackIntegration.EVENT_SESSION_END.trigger();
         else if (status == SessionStatus.PAUSED && prevStatus != SessionStatus.PAUSED) DatapackIntegration.EVENT_SESSION_PAUSE.trigger();
         else if (prevStatus == SessionStatus.PAUSED && status != SessionStatus.PAUSED) DatapackIntegration.EVENT_SESSION_UNPAUSE.trigger();
         else if (status == SessionStatus.STARTED) DatapackIntegration.EVENT_SESSION_START.trigger();
     }
+
     public static void setSessionLength(Time time) {
         ScoreboardUtils.setScore("Length", SCOREBOARD_SESSION_INFO, time.getTicks());
     }
+
     public static void setSessionTimePassed(Time time) {
         ScoreboardUtils.setScore("PassedTime", SCOREBOARD_SESSION_INFO, time.getTicks());
+    }
+
+    public static void setSeason(Seasons season) {
+        ScoreboardUtils.setScore("Season", SCOREBOARD_SESSION_INFO, season.getIndex());
+    }
+
+    public static final List<String> events = new ArrayList<>();
+    public static List<String> getAvailableEvents() {
+        if (events.isEmpty()) {
+            loadAvailableEvents();
+        }
+        return events;
+    }
+    public static void loadAvailableEvents() {
+        events.clear();
+        for (Events event : Events.values()) {
+            events.add(event.eventName);
+        }
     }
 
     public enum Events {
@@ -203,6 +277,8 @@ public class DatapackIntegration {
         SESSION_PAUSE("session_pause", "Session Pause", "Triggers when a session is paused.", false),
         SESSION_UNPAUSE("session_unpause", "Session Unpause", "Triggers when a session is unpaused.", false),
         SESSION_END("session_end", "Session End", "Triggers when a session ends.", false),
+        SEASON_CHANGE_PRE("season_change_pre", "Pre Season Change", "Triggers right before you change the season.\nAvailable macros: $(PreviousSeasonIndex), $(NextSeasonIndex)", false),
+        SEASON_CHANGE_POST("season_change_post", "Post Season Change", "Triggers right after you change the season.\nAvailable macros: $(PreviousSeasonIndex), $(NextSeasonIndex)", false),
         BOOGEYMAN_ADDED("boogeyman_added", "Boogeyman Added", "Triggers when a boogeyman is added.\nAvailable macros: $(Player)", false),
         BOOGEYMAN_CURE_REWARD("boogeyman_cure_reward", "Boogeyman Cure §7Reward", "Triggers when a boogeyman cures.\nAvailable macros: $(Player)", true),
         BOOGEYMAN_FAIL_REWARD("boogeyman_fail_reward", "Boogeyman Fail §7Punishment", "Triggers when a boogeyman fails.\nAvailable macros: $(Player)", true),
@@ -219,7 +295,18 @@ public class DatapackIntegration {
         TRIVIA_BOT_OPEN("trivia_bot_open", "Trivia Bot Open", "Triggers when a player opens a trivia bot.\nAvailable macros: $(Player), $(TriviaBot)", false),
         TRIVIA_SUCCEED("trivia_succeed", "Trivia Succeed", "Triggers when a player answers correctly in trivia.\nAvailable macros: $(Player), $(TriviaBot)", false),
         TRIVIA_FAIL("trivia_fail", "Trivia Fail", "Triggers when a player answers incorrectly in trivia.\nAvailable macros: $(Player), $(TriviaBot)", false),
-        SUPERPOWER_TRIGGER("superpower_trigger", "Superpower Trigger", "Triggers when a player triggers their superpower.\nAvailable macros: $(Player), $(SuperpowerIndex)", false);
+        TRIVIA_FAIL_TIME("trivia_fail_time", "Trivia Time Fail", "Triggers when a player runs out of time for trivia.\nAvailable macros: $(Player), $(TriviaBot)", false),
+        SUPERPOWER_TRIGGER("superpower_trigger", "Superpower Trigger", "Triggers when a player triggers their superpower.\nAvailable macros: $(Player), $(SuperpowerIndex)", false),
+        NICE_LIST_ADD("nice_list_add", "Nice List Add Player", "Triggers when a player is added to the Nice List.\nAvailable macros: $(Player)", false),
+        NICE_LIST_END("nice_list_end", "Nice List End", "Triggers when the Nice List ends and the voting results begin.", false),
+        NAUGHTY_LIST_ADD("naughty_list_add", "Naughty List Add Player", "Triggers when a player is added to the Naughty List.\nAvailable macros: $(Player)", false),
+        NAUGHTY_LIST_END("naughty_list_end", "Naughty List End", "Triggers when the Naughty List ends.", false),
+        UNJUSTIFIED_KILL("unjustified_kill", "Possible Unjustified Kill", "Triggers when a possible unjustified kill happens.\nAvailable macros: $(Killer), $(Victim)", false),
+        JUSTIFIED_KILL("justified_kill", "Justified Kill", "Triggers when a justified kill happens.\nAvailable macros: $(Killer), $(Victim)", false),
+        SOULMATE_ROLL("soulmate_roll", "Soulmate Roll", "Triggers when soulmate rolling starts.", false),
+        SOULMATE_SET("soulmate_set", "Soulmate Add", "Triggers two soulmates are paired.\nAvailable macros: $(Player1), $(Player2)", false),
+        SOULMATE_REMOVE("soulmate_remove", "Soulmate Remove", "Triggers two soulmates are broken apart.\nAvailable macros: $(Player1), $(Player2)", false),
+        RED_WINTER_START("red_winter_start", "Red Winter Start", "Triggers when the Red Winter begins.", false);
 
         //TEMP("name", "Name", "Description\nAvailable macros: $(Player)", false);
 

@@ -1,14 +1,14 @@
 package net.mat0u5.lifeseries.mixin;
 
-import net.mat0u5.lifeseries.Main;
+import dev.kikugie.fletching_table.annotation.MixinEnvironment;
+import net.mat0u5.lifeseries.LifeSeries;
 import net.mat0u5.lifeseries.seasons.season.Seasons;
 import net.mat0u5.lifeseries.seasons.season.wildlife.WildLife;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.WildcardManager;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.Wildcards;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.Hunger;
+import net.mat0u5.lifeseries.utils.interfaces.LifeSeriesClientAccessor;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.food.FoodProperties;
-import net.minecraft.world.food.Foods;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -18,14 +18,23 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-import static net.mat0u5.lifeseries.Main.currentSeason;
+import static net.mat0u5.lifeseries.LifeSeries.currentSeason;
 
 //? if >= 1.20.5 {
 import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.core.component.PatchedDataComponentMap;
 //?}
+//? if < 1.20.5 {
+/*import net.minecraft.world.food.FoodProperties;
+import net.minecraft.world.food.Foods;
+*///?}
 
-@Mixin(value = Item.class, priority = 1)
+//? if <= 1.21.11 {
+//@Mixin(value = Item.class, priority = 1)
+//?} else {
+@Mixin(value = ItemStack.class, priority = 2)
+//?}
+@MixinEnvironment(type = MixinEnvironment.Env.MAIN)
 public abstract class ItemMixin {
     //? if < 1.20.5 {
     /*@Accessor("foodProperties")
@@ -33,14 +42,21 @@ public abstract class ItemMixin {
     *///?}
     //? if >= 1.20.5 {
     //? if <= 1.21.11 {
-    @Accessor("components")
+    /*@Accessor("components")
     public abstract DataComponentMap normalComponents();
+    *///?} else {
+    @Accessor("components")
+    public abstract PatchedDataComponentMap normalComponents();
     //?}
 
-    @Inject(method = "components", at = @At("HEAD"), cancellable = true)
+    //? if <= 1.21.11 {
+    //@Inject(method = "components", at = @At("HEAD"), cancellable = true)
+    //?} else {
+    @Inject(method = "getComponents", at = @At("HEAD"), cancellable = true)
+    //?}
     public void getComponents(CallbackInfoReturnable<DataComponentMap> cir) {
-        if (Main.modDisabled()) return;
-        boolean isLogicalSide = Main.isLogicalSide();
+        if (LifeSeries.modDisabled()) return;
+        boolean isLogicalSide = LifeSeries.isLogicalSide();
         boolean hungerActive = false;
         if (isLogicalSide) {
             if (currentSeason instanceof WildLife && WildcardManager.isActiveWildcard(Wildcards.HUNGER)) {
@@ -48,20 +64,26 @@ public abstract class ItemMixin {
             }
         }
         else {
-            if (Main.clientHelper != null &&
-                    Main.clientHelper.getCurrentSeason() == Seasons.WILD_LIFE &&
-                    Main.clientHelper.getActiveWildcards().contains(Wildcards.HUNGER)) {
+            LifeSeriesClientAccessor clientAccessor = LifeSeries.getClientAccessor();
+            if (LifeSeries.hasClient() &&
+                    clientAccessor.getCurrentSeason() == Seasons.WILD_LIFE &&
+                    clientAccessor.getActiveWildcards().contains(Wildcards.HUNGER)) {
                 hungerActive = true;
             }
         }
         if (hungerActive) {
-            Item item = (Item) (Object) this;
+            //? if <= 1.21.11 {
+            //Item item = (Item) (Object) this;
+             //?} else {
+            ItemStack itemStack = (ItemStack) (Object) this;
+            Item item = itemStack.getItem();
+            //?}
             if (!Hunger.nonEdible.contains(item)) {
                 //? if <= 1.21.11 {
-                PatchedDataComponentMap components = new PatchedDataComponentMap(normalComponents());
+                //PatchedDataComponentMap components = new PatchedDataComponentMap(normalComponents());
                 //?} else {
-                /*PatchedDataComponentMap components = new PatchedDataComponentMap(item.builtInRegistryHolder().components());
-                *///?}
+                PatchedDataComponentMap components = normalComponents();
+                //?}
                 Hunger.defaultFoodComponents(item, components);
                 cir.setReturnValue(components);
             }
@@ -78,8 +100,8 @@ public abstract class ItemMixin {
 
     @Inject(method = "getFoodProperties", at = @At("HEAD"), cancellable = true)
     public void makeEdible(CallbackInfoReturnable<FoodProperties> cir) {
-        if (Main.modDisabled()) return;
-        boolean isLogicalSide = Main.isLogicalSide();
+        if (LifeSeries.modDisabled()) return;
+        boolean isLogicalSide = LifeSeries.isLogicalSide();
         boolean hungerActive = false;
         if (isLogicalSide) {
             if (currentSeason instanceof WildLife && WildcardManager.isActiveWildcard(Wildcards.HUNGER)) {
@@ -87,9 +109,10 @@ public abstract class ItemMixin {
             }
         }
         else {
-            if (Main.clientHelper != null &&
-                    Main.clientHelper.getCurrentSeason() == Seasons.WILD_LIFE &&
-                    Main.clientHelper.getActiveWildcards().contains(Wildcards.HUNGER)) {
+            LifeSeriesClientAccessor clientAccessor = LifeSeries.getClientAccessor();
+            if (clientAccessor != null &&
+                    clientAccessor.getCurrentSeason() == Seasons.WILD_LIFE &&
+                    clientAccessor.getActiveWildcards().contains(Wildcards.HUNGER)) {
                 hungerActive = true;
             }
         }
@@ -103,17 +126,27 @@ public abstract class ItemMixin {
     *///?}
 
     @Inject(method = "finishUsingItem", at = @At("HEAD"))
-    public void finishUsing(ItemStack stack, Level level, LivingEntity user, CallbackInfoReturnable<ItemStack> cir) {
-        if (!Main.isLogicalSide() || Main.modDisabled()) return;
+    //? if <= 1.21.11 {
+    //public void finishUsing(ItemStack stack, Level level, LivingEntity user, CallbackInfoReturnable<ItemStack> cir) {
+    //?} else {
+    public void finishUsing(Level level, LivingEntity user, CallbackInfoReturnable<ItemStack> cir) {
+    //?}
+        if (LifeSeries.isClientOrDisabled()) return;
         if (currentSeason instanceof WildLife && WildcardManager.isActiveWildcard(Wildcards.HUNGER)) {
-            Item item = (Item) (Object) this;
-            //? if < 1.20.5 {
-            /*Hunger.finishUsing(item, ls$foodProperties() != null, user);
-            *///?} else if <= 1.21.11 {
-            Hunger.finishUsing(item, normalComponents(), user);
+            //? if <= 1.21.11 {
+            //Item item = (Item) (Object) this;
             //?} else {
-            /*Hunger.finishUsing(item, item.builtInRegistryHolder().components(), user);
-            *///?}
+            ItemStack itemStack = (ItemStack) (Object) this;
+            Item item = itemStack.getItem();
+            //?}
+
+            //? if < 1.20.5 {
+            //Hunger.finishUsing(item, ls$foodProperties() != null, user);
+            //?} else if <= 1.21.11 {
+            //Hunger.finishUsing(item, normalComponents(), user);
+            //?} else {
+            Hunger.finishUsing(item, item.builtInRegistryHolder().components(), user);
+            //?}
         }
     }
 }

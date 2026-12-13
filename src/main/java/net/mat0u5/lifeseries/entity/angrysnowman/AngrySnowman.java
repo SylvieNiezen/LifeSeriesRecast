@@ -1,42 +1,37 @@
 package net.mat0u5.lifeseries.entity.angrysnowman;
 
+import net.mat0u5.lifeseries.config.modifiable.ModifiableSound;
 import net.mat0u5.lifeseries.utils.other.IdentifierHelper;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.Mob;import net.minecraft.world.entity.ai.attributes.AttributeSupplier;import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
 import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
 import net.minecraft.world.entity.ai.goal.RangedAttackGoal;
 import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
+import net.minecraft.world.entity.animal.golem.SnowGolem;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
-//? if <= 1.21.9 {
-/*import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.entity.animal.SnowGolem;
+import java.util.Random;
 
-*///?} else {
-import net.minecraft.resources.Identifier;
-import net.minecraft.world.entity.animal.golem.SnowGolem;
- //?}
-
-import static net.mat0u5.lifeseries.Main.livesManager;
+import static net.mat0u5.lifeseries.LifeSeries.livesManager;
 
 public class AngrySnowman extends SnowGolem {
-    public static final SoundEvent HURT_SOUND = SoundEvent.createVariableRangeEvent(IdentifierHelper.vanilla("nicelife_snowman_hit"));
-    public static final SoundEvent GROWL = SoundEvent.createVariableRangeEvent(IdentifierHelper.vanilla("nicelife_snowman_growl"));
-    //? if <= 1.21.9 {
-    /*public static final ResourceLocation ID = IdentifierHelper.mod("angrysnowman");
-    *///?} else {
-    public static final Identifier ID = IdentifierHelper.mod("angrysnowman");
-    //?}
+    public static final Identifier ID = IdentifierHelper.lifeseries("angrysnowman");
+    public static Random rnd = new Random();
 
+    public int calmDuration;
 
     public AngrySnowman(EntityType<? extends SnowGolem> entityType, Level level) {
         super(entityType, level);
+        calmDuration = rnd.nextInt(50);
     }
 
     protected void registerGoals() {
@@ -60,7 +55,7 @@ public class AngrySnowman extends SnowGolem {
         if (this.level().isClientSide()) return;
         this.setPumpkin(false);
         ticks++;
-        if (ticks % 20 == 0) {
+        if (ticks >= calmDuration && (ticks == calmDuration || ticks % 20 == 0)) {
             ServerPlayer closestPlayer = null;
             double closestDistance = 100000;
             for (ServerPlayer player : livesManager.getAlivePlayers()) {
@@ -79,16 +74,16 @@ public class AngrySnowman extends SnowGolem {
 
     @Nullable
     protected SoundEvent getAmbientSound() {
-        return GROWL;
+        return ModifiableSound.NICELIFE_SNOWMAN_GROWL.get();
     }
 
     @Nullable
     protected SoundEvent getHurtSound(DamageSource damageSource) {
-        return HURT_SOUND;
+        return ModifiableSound.NICELIFE_SNOWMAN_HIT.get();
     }
 
     @Nullable
     protected SoundEvent getDeathSound() {
-        return HURT_SOUND;
+        return ModifiableSound.NICELIFE_SNOWMAN_HIT.get();
     }
 }

@@ -1,12 +1,12 @@
 package net.mat0u5.lifeseries.seasons.boogeyman;
 
-import net.mat0u5.lifeseries.utils.other.Time;
 import net.mat0u5.lifeseries.utils.player.PlayerUtils;
+import net.mat0u5.matlib.utils.other.Time;
 import net.minecraft.server.level.ServerPlayer;
 
 import java.util.UUID;
 
-import static net.mat0u5.lifeseries.Main.seasonConfig;
+import static net.mat0u5.lifeseries.LifeSeries.seasonConfig;
 
 public class Boogeyman {
     public UUID uuid;
@@ -35,7 +35,7 @@ public class Boogeyman {
         killsNeeded--;
     }
     public void resetKills() {
-        killsNeeded = Math.abs(seasonConfig.BOOGEYMAN_KILLS_NEEDED.get(seasonConfig));
+        killsNeeded = Math.abs(seasonConfig.BOOGEYMAN_KILLS_NEEDED.get());
     }
     public boolean shouldCure() {
         return killsNeeded <= 0;

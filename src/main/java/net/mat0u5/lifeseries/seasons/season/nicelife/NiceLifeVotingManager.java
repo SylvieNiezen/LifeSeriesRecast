@@ -1,38 +1,48 @@
 package net.mat0u5.lifeseries.seasons.season.nicelife;
 
+import net.mat0u5.lifeseries.config.modifiable.ModifiableSound;
+import net.mat0u5.lifeseries.config.modifiable.ModifiableText;
 import net.mat0u5.lifeseries.entity.triviabot.TriviaBot;
 import net.mat0u5.lifeseries.entity.triviabot.server.trivia.NiceLifeTriviaHandler;
-import net.mat0u5.lifeseries.network.NetworkHandlerServer;
-import net.mat0u5.lifeseries.utils.enums.PacketNames;
-import net.mat0u5.lifeseries.utils.other.IdentifierHelper;
+import net.mat0u5.lifeseries.network.LifeSeriesNetworkHandlerServer;
+import net.mat0u5.lifeseries.network.packets.simple.SimplePackets;
+import net.mat0u5.lifeseries.utils.interfaces.IPlayer;
 import net.mat0u5.lifeseries.utils.other.TaskScheduler;
-import net.mat0u5.lifeseries.utils.other.TextUtils;
-import net.mat0u5.lifeseries.utils.other.Time;
 import net.mat0u5.lifeseries.utils.player.PlayerUtils;
-import net.mat0u5.lifeseries.utils.player.TeamUtils;
-import net.minecraft.ChatFormatting;
+import net.mat0u5.lifeseries.utils.world.DatapackIntegration;
+import net.mat0u5.matlib.config.entry.ConfigRef;
+import net.mat0u5.matlib.utils.other.ActionText;
+import net.mat0u5.matlib.utils.other.TextUtils;
+import net.mat0u5.matlib.utils.other.Time;
+import net.mat0u5.matlib.utils.player.PlayerListReference;
+import net.mat0u5.matlib.utils.player.PlayerReference;
+import net.mat0u5.matlib.utils.player.TeamUtils;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvent;
-import net.minecraft.sounds.SoundEvents;
 
 import java.util.*;
 
-import static net.mat0u5.lifeseries.Main.currentSeason;
-import static net.mat0u5.lifeseries.Main.livesManager;
+import static net.mat0u5.lifeseries.LifeSeries.currentSeason;
+import static net.mat0u5.lifeseries.LifeSeries.livesManager;
+
+//? if <= 26.1 {
+//import net.minecraft.ChatFormatting;
+ //?} else {
+import net.minecraft.world.scores.TeamColor;
+//?}
 
 public class NiceLifeVotingManager {
     public static Random rnd = new Random();
     public static VoteType voteType = VoteType.NAUGHTY_LIST;
-    public static double NICE_LIST_CHANCE = 0.5;
+    public static final ConfigRef<Double> NICE_LIST_CHANCE = ConfigRef.of(() -> NiceLifeConfig.get().NICE_LIST_CHANCE);
     public static Time VOTING_TIME = Time.seconds(60);
-    public static boolean REDS_ON_NAUGHTY_LIST = false;
+    public static final ConfigRef<Boolean> REDS_ON_NAUGHTY_LIST = ConfigRef.of(() -> NiceLifeConfig.get().ALLOW_REDS_ON_NAUGHTY_LIST);
     public static List<UUID> allowedToVote = new ArrayList<>();
     public static List<UUID> playersVoted = new ArrayList<>();
     public static Map<UUID, Integer> votesByCount = new HashMap<>();
     public static Map<UUID, UUID> votesByPerson = new HashMap<>();
-    public static int NICE_LIST_COUNT = 3;
-    public static int NAUGHTY_LIST_COUNT = 3;
+    public static final ConfigRef<Integer> NICE_LIST_COUNT = ConfigRef.of(() -> NiceLifeConfig.get().NICE_LIST_PLAYERS);
+    public static final ConfigRef<Integer> NAUGHTY_LIST_COUNT = ConfigRef.of(() -> NiceLifeConfig.get().NAUGHTY_LIST_PLAYERS);
     public static List<UUID> niceListMembers = new ArrayList<>();
     public static List<UUID> naughtyListMembers = new ArrayList<>();
     public static String NAUGHTY_LIST_TEAM = "naughty_list";
@@ -40,6 +50,8 @@ public class NiceLifeVotingManager {
     public static String NICE_LIST_TEAM = "nice_list";
     public static String NICE_LIST_TEAM_NAME = "Nice List";
     public static Optional<VoteType> forcedTriviaVote = Optional.empty();
+    public static final ConfigRef<Boolean> PUBLIC_VOTING = ConfigRef.of(() -> NiceLifeConfig.get().PUBLIC_VOTING);
+    private static final Component clickVote =  new ActionText("§f§l/vote").runCommand("Click to open the voting screen", "/vote").get();
 
     public enum VoteType {
         NICE_LIST,
@@ -49,8 +61,10 @@ public class NiceLifeVotingManager {
     }
 
     public static void createTeams() {
-        TeamUtils.createTeam(NAUGHTY_LIST_TEAM, NAUGHTY_LIST_TEAM_NAME, ChatFormatting.DARK_PURPLE);
-        TeamUtils.createTeam(NICE_LIST_TEAM, NICE_LIST_TEAM_NAME, ChatFormatting.LIGHT_PURPLE);
+        //~ if >= 26.2 'ChatFormatting' -> 'TeamColor' {
+        TeamUtils.createTeam(NAUGHTY_LIST_TEAM, NAUGHTY_LIST_TEAM_NAME, TeamColor.DARK_PURPLE);
+        TeamUtils.createTeam(NICE_LIST_TEAM, NICE_LIST_TEAM_NAME, TeamColor.LIGHT_PURPLE);
+        //~}
     }
 
     public static void reset() {
@@ -69,9 +83,9 @@ public class NiceLifeVotingManager {
         }
 
         voteType = VoteType.NICE_LIST;
-        if (rnd.nextDouble() > NICE_LIST_CHANCE) {
+        if (rnd.nextDouble() > NICE_LIST_CHANCE.get()) {
             voteType = VoteType.NONE;
-            if (livesManager.anyPlayersAtLeastLives(2) || REDS_ON_NAUGHTY_LIST) {
+            if (livesManager.anyPlayersAtLeastLives(2) || REDS_ON_NAUGHTY_LIST.get()) {
                 voteType = VoteType.NAUGHTY_LIST;
             }
         }
@@ -103,14 +117,14 @@ public class NiceLifeVotingManager {
 
 
         if (!player.isSleeping()) return;
-        if (player.ls$isDead()) return;
+        if (((IPlayer) player).ls$isDead()) return;
         if (!allowedToVote.contains(player.getUUID())) return;
         if (playersVoted.contains(player.getUUID())) return;
         if (vote.isEmpty()) return;
         ServerPlayer votedFor = PlayerUtils.getPlayer(vote);
         if (votedFor == null) return;
-        if (votedFor.ls$isDead()) return;
-        if (voteType == VoteType.NAUGHTY_LIST && votedFor.ls$isOnSpecificLives(1, true) && !REDS_ON_NAUGHTY_LIST) return;
+        if (((IPlayer) votedFor).ls$isDead()) return;
+        if (voteType == VoteType.NAUGHTY_LIST && ((IPlayer) votedFor).ls$isOnSpecificLives(1, true) && !REDS_ON_NAUGHTY_LIST.get()) return;
         if (voteType == VoteType.NICE_LIST && player == votedFor) return;
 
 
@@ -120,6 +134,18 @@ public class NiceLifeVotingManager {
         }
         votesByCount.put(votedFor.getUUID(), votesByCount.get(votedFor.getUUID())+1);
         votesByPerson.put(player.getUUID(), votedFor.getUUID());
+
+        List<String> liveVoting = new ArrayList<>();
+        if (PUBLIC_VOTING.get()) {
+            for (Map.Entry<UUID, Integer> entry : votesByCount.entrySet()) {
+                ServerPlayer playerVoted = PlayerUtils.getPlayer(entry.getKey());
+                if (playerVoted == null) continue;
+                Integer votes = entry.getValue();
+                if (votes == null) continue;
+                liveVoting.add(playerVoted.getScoreboardName()+":"+votes);
+            }
+        }
+        SimplePackets.NICELIFE_LIVE_VOTING.sendToAllClients(liveVoting);
     }
 
     public static List<UUID> getMostVotedForPlayers(int count) {
@@ -173,40 +199,41 @@ public class NiceLifeVotingManager {
     }
 
     public static void announceNaughtyList() {
-        List<UUID> playersRaw = getMostVotedForPlayers(NAUGHTY_LIST_COUNT);
+        List<UUID> playersRaw = getMostVotedForPlayers(NAUGHTY_LIST_COUNT.get());
         List<UUID> players = new ArrayList<>();
         for (UUID uuid : playersRaw) {
             ServerPlayer player = PlayerUtils.getPlayer(uuid);
             if (player == null) continue;
-            if (player.ls$isDead()) continue;
-            if (player.ls$isOnLastLife(false) && !REDS_ON_NAUGHTY_LIST) continue;
+            if (((IPlayer) player).ls$isDead()) continue;
+            if (((IPlayer) player).ls$isOnLastLife(false) && !REDS_ON_NAUGHTY_LIST.get()) continue;
             players.add(uuid);
         }
-        naughtyListMembers.clear();
+        clearNaughtyListMembers();
         if (players.isEmpty()) return;
         int delay = 80;
         TaskScheduler.scheduleTask(delay, () -> {
-            SoundEvent sound = SoundEvent.createVariableRangeEvent(IdentifierHelper.vanilla("nicelife_vote_result"));
-            PlayerUtils.playSoundToPlayers(PlayerUtils.getAllPlayers(), sound, 1f, 1);
-            PlayerUtils.sendTitleToPlayers(PlayerUtils.getAllPlayers(), Component.literal("§cThese players are on..."), 15, 80, 20);
+            ModifiableSound.NICELIFE_VOTE_RESULT.broadcast();
+            PlayerUtils.sendTitleToPlayers(PlayerUtils.getAllPlayers(), ModifiableText.NICELIFE_NAUGHTYLIST_START_TITLE_PT1.get(), 15, 80, 20);
         });
         delay += 90;
         TaskScheduler.scheduleTask(delay, () -> {
-            SoundEvent sound = SoundEvent.createVariableRangeEvent(IdentifierHelper.vanilla("nicelife_naughtylist"));
-            PlayerUtils.playSoundToPlayers(PlayerUtils.getAllPlayers(), sound, 1f, 1);
-            PlayerUtils.sendTitleToPlayers(PlayerUtils.getAllPlayers(), Component.literal("§cTHE NAUGHTY LIST"), 15, 80, 20);
+            ModifiableSound.NICELIFE_NAUGHTYLIST.broadcast();
+            PlayerUtils.sendTitleToPlayers(PlayerUtils.getAllPlayers(), ModifiableText.NICELIFE_NAUGHTYLIST_START_TITLE_PT2.get(), 15, 80, 20);
         });
         delay += 80;
         for (UUID uuid : players) {
             ServerPlayer player = PlayerUtils.getPlayer(uuid);
             if (player == null) continue;
+            PlayerReference ref = PlayerReference.of(player);
             TaskScheduler.scheduleTask(delay, () -> {
-                if (player != null && !player.ls$isDead() && !(player.ls$isOnLastLife(false) && !REDS_ON_NAUGHTY_LIST)) {
-                    SoundEvent sound = SoundEvent.createVariableRangeEvent(IdentifierHelper.vanilla("nicelife_naughtylist"));
-                    PlayerUtils.playSoundToPlayers(PlayerUtils.getAllPlayers(), sound, 1f, 1);
+                ServerPlayer playerNew = ref.get();
+                if (playerNew != null && !((IPlayer) playerNew).ls$isDead() && !(((IPlayer) playerNew).ls$isOnLastLife(false) && !REDS_ON_NAUGHTY_LIST.get())) {
+                    ModifiableSound.NICELIFE_NAUGHTYLIST.broadcast();
+                    DatapackIntegration.EVENT_NAUGHTY_LIST_ADD.trigger(new DatapackIntegration.Events.MacroEntry("Player", playerNew.getScoreboardName()));
+                    playerNew.addTag("naughty_list");
                     naughtyListMembers.add(uuid);
-                    currentSeason.reloadPlayerTeam(player);
-                    PlayerUtils.sendTitleToPlayers(PlayerUtils.getAllPlayers(), PlayerUtils.getPlayerNameWithIcon(player), 15, 80, 20);
+                    currentSeason.reloadPlayerTeam(playerNew);
+                    PlayerUtils.sendTitleToPlayers(PlayerUtils.getAllPlayers(), PlayerUtils.tryGetPlayerNameWithIcon(playerNew), 15, 80, 20);
                 }
             });
             delay += 55;
@@ -214,48 +241,49 @@ public class NiceLifeVotingManager {
         delay += 55;
 
         TaskScheduler.scheduleTask(delay, () -> {
-            PlayerUtils.playSoundToPlayers(PlayerUtils.getAllPlayers(), SoundEvents.NOTE_BLOCK_BELL.value(), 1f, 1);
-            PlayerUtils.broadcastMessage(TextUtils.formatLoosely("\n §6[§e!§6]§7 You have voted for {} {} to be on the §cNAUGHTY LIST§7.\n", players.size(), TextUtils.pluralize("person", "people", players.size())));
+            ModifiableSound.NICELIFE_NAUGHTYLIST_INFO.broadcast();
+            PlayerUtils.broadcastMessage(ModifiableText.NICELIFE_NAUGHTYLIST_START_INFO_PT1.get(players.size(), TextUtils.pluralize("person", "people", players.size())));
         });
         delay += 110;
         TaskScheduler.scheduleTask(delay, () -> {
-            PlayerUtils.playSoundToPlayers(PlayerUtils.getAllPlayers(), SoundEvents.NOTE_BLOCK_BELL.value(), 1f, 1);
-            PlayerUtils.broadcastMessage(Component.literal(" §6[§e!§6]§7 People on the §cnaughty list§7 have a purple name and can be killed.\n"));
+            ModifiableSound.NICELIFE_NAUGHTYLIST_INFO.broadcast();
+            PlayerUtils.broadcastMessage(ModifiableText.NICELIFE_NAUGHTYLIST_START_INFO_PT2.get());
         });
         delay += 110;
         TaskScheduler.scheduleTask(delay, () -> {
-            PlayerUtils.playSoundToPlayers(PlayerUtils.getAllPlayers(), SoundEvents.NOTE_BLOCK_BELL.value(), 1f, 1);
-            PlayerUtils.broadcastMessage(Component.literal(" §6[§e!§6]§7 They return to their previous colour at sunset. They can defend themselves.\n"));
+            ModifiableSound.NICELIFE_NAUGHTYLIST_INFO.broadcast();
+            PlayerUtils.broadcastMessage(ModifiableText.NICELIFE_NAUGHTYLIST_START_INFO_PT3.get());
         });
     }
     public static void announceNiceList() {
-        List<UUID> players = getMostVotedForPlayers(NICE_LIST_COUNT);
-        niceListMembers.clear();
+        List<UUID> players = getMostVotedForPlayers(NICE_LIST_COUNT.get());
+        clearNiceListMembers();
         if (players.isEmpty()) return;
         int delay = 80;
         TaskScheduler.scheduleTask(delay, () -> {
-            SoundEvent sound = SoundEvent.createVariableRangeEvent(IdentifierHelper.vanilla("nicelife_vote_result"));
-            PlayerUtils.playSoundToPlayers(PlayerUtils.getAllPlayers(), sound, 1f, 1);
-            PlayerUtils.sendTitleToPlayers(PlayerUtils.getAllPlayers(), Component.literal("§aThese players are on..."), 15, 80, 20);
+            ModifiableSound.NICELIFE_VOTE_RESULT.broadcast();
+            PlayerUtils.sendTitleToPlayers(PlayerUtils.getAllPlayers(), ModifiableText.NICELIFE_NICELIST_START_TITLE_PT1.get(), 15, 80, 20);
         });
         delay += 90;
         TaskScheduler.scheduleTask(delay, () -> {
-            SoundEvent sound = SoundEvent.createVariableRangeEvent(IdentifierHelper.vanilla("nicelife_nicelist_start"));
-            PlayerUtils.playSoundToPlayers(PlayerUtils.getAllPlayers(), sound, 1f, 1);
-            PlayerUtils.sendTitleToPlayers(PlayerUtils.getAllPlayers(), Component.literal("§aTHE NICE LIST"), 15, 80, 20);
+            ModifiableSound.NICELIFE_NICELIST_START.broadcast();
+            PlayerUtils.sendTitleToPlayers(PlayerUtils.getAllPlayers(), ModifiableText.NICELIFE_NICELIST_START_TITLE_PT2.get(), 15, 80, 20);
         });
         delay += 80;
         for (UUID uuid : players) {
             ServerPlayer player = PlayerUtils.getPlayer(uuid);
             if (player == null) continue;
-            if (player.ls$isDead()) continue;
+            if (((IPlayer) player).ls$isDead()) continue;
+            PlayerReference ref = PlayerReference.of(player);
             TaskScheduler.scheduleTask(delay, () -> {
-                if (player != null) {
-                    SoundEvent sound = SoundEvent.createVariableRangeEvent(IdentifierHelper.vanilla("nicelife_nicelist_person"));
-                    PlayerUtils.playSoundToPlayers(PlayerUtils.getAllPlayers(), sound, 1f, 1);
+                ServerPlayer playerNew = ref.get();
+                if (playerNew != null) {
+                    ModifiableSound.NICELIFE_NICELIST_PERSON.broadcast();
+                    DatapackIntegration.EVENT_NICE_LIST_ADD.trigger(new DatapackIntegration.Events.MacroEntry("Player", playerNew.getScoreboardName()));
+                    playerNew.addTag("nice_list");
                     niceListMembers.add(uuid);
-                    currentSeason.reloadPlayerTeam(player);
-                    PlayerUtils.sendTitleToPlayers(PlayerUtils.getAllPlayers(), PlayerUtils.getPlayerNameWithIcon(player), 15, 80, 20);
+                    currentSeason.reloadPlayerTeam(playerNew);
+                    PlayerUtils.sendTitleToPlayers(PlayerUtils.getAllPlayers(), PlayerUtils.tryGetPlayerNameWithIcon(playerNew), 15, 80, 20);
                 }
             });
             delay += 55;
@@ -263,18 +291,18 @@ public class NiceLifeVotingManager {
         delay += 55;
 
         TaskScheduler.scheduleTask(delay, () -> {
-            PlayerUtils.playSoundToPlayers(PlayerUtils.getAllPlayers(), SoundEvents.NOTE_BLOCK_BELL.value(), 1f, 1);
-            PlayerUtils.broadcastMessage(Component.literal("\n §6[§e!§6]§7 At sunset, players on the nice list will vote to give a §2non-pink§7 name a life.\n"));
+            ModifiableSound.NICELIFE_NICELIST_INFO.broadcast();
+            PlayerUtils.broadcastMessage(ModifiableText.NICELIFE_NICELIST_START_INFO_PT1.get());
         });
         delay += 110;
         TaskScheduler.scheduleTask(delay, () -> {
-            PlayerUtils.playSoundToPlayers(PlayerUtils.getAllPlayers(), SoundEvents.NOTE_BLOCK_BELL.value(), 1f, 1);
-            PlayerUtils.broadcastMessage(Component.literal(" §6[§e!§6]§7 The majority of the §dpinks§7 must vote for the same player for the life to be given.\n"));
+            ModifiableSound.NICELIFE_NICELIST_INFO.broadcast();
+            PlayerUtils.broadcastMessage(ModifiableText.NICELIFE_NICELIST_START_INFO_PT2.get());
         });
         delay += 110;
         TaskScheduler.scheduleTask(delay, () -> {
-            PlayerUtils.playSoundToPlayers(PlayerUtils.getAllPlayers(), SoundEvents.NOTE_BLOCK_BELL.value(), 1f, 1);
-            PlayerUtils.broadcastMessage(Component.literal(" §6[§e!§6]§7 Pink names are not allowed to be targeted by any other players, including §creds§7.\n"));
+            ModifiableSound.NICELIFE_NICELIST_INFO.broadcast();
+            PlayerUtils.broadcastMessage(ModifiableText.NICELIFE_NICELIST_START_INFO_PT3.get());
         });
         List<ServerPlayer> niceListPlayers = new ArrayList<>();
         for (UUID uuid : players) {
@@ -285,74 +313,114 @@ public class NiceLifeVotingManager {
             }
         }
         delay += 150;
+        PlayerListReference ref = PlayerListReference.of(niceListPlayers);
         TaskScheduler.scheduleTask(delay, () -> {
             voteType = VoteType.NICE_LIST_LIFE;
-            PlayerUtils.playSoundToPlayers(niceListPlayers, SoundEvents.NOTE_BLOCK_BELL.value(), 1f, 1);
-            PlayerUtils.broadcastMessage(niceListPlayers, TextUtils.format(" §6[§e!§6]§7 You are on the nice list. Type {}§7 to choose who you would like to give a life to.\n", TextUtils.clickableText("§f§l/vote", TextUtils.runCommandClickEvent("/vote"))));
+            var newList = ref.get();
+            ModifiableSound.NICELIFE_NICELIST_INFO.play(newList);
+            PlayerUtils.broadcastMessage(newList, ModifiableText.NICELIFE_NICELIST_START_INFO_PT4.get(clickVote));
         });
         delay += 110;
         TaskScheduler.scheduleTask(delay, () -> {
             voteType = VoteType.NICE_LIST_LIFE;
-            PlayerUtils.playSoundToPlayers(niceListPlayers, SoundEvents.NOTE_BLOCK_BELL.value(), 1f, 1);
-            PlayerUtils.broadcastMessage(niceListPlayers, Component.literal(" §6[§e!§6]§7 You can change your vote at anytime, but the results will be locked in at sunset.\n"));
+            var newList = ref.get();
+            ModifiableSound.NICELIFE_NICELIST_INFO.play(newList);
+            PlayerUtils.broadcastMessage(newList, ModifiableText.NICELIFE_NICELIST_START_INFO_PT5.get());
         });
     }
 
-    public static void endNaughtyList() {
+    public static void manuallyAddNiceListMember(ServerPlayer player) {
+        player.addTag("nice_list");
+        if (niceListMembers.contains(player.getUUID())) return;
+        DatapackIntegration.EVENT_NICE_LIST_ADD.trigger(new DatapackIntegration.Events.MacroEntry("Player", player.getScoreboardName()));
+        niceListMembers.add(player.getUUID());
+        allowedToVote.add(player.getUUID());
+        currentSeason.reloadPlayerTeam(player);
+        ModifiableSound.NICELIFE_NICELIST_INFO.play(player);
+        ((IPlayer) player).ls$message(ModifiableText.NICELIFE_NICELIST_START_INFO_PT4.get(clickVote));
+        PlayerReference ref = PlayerReference.of(player);
+        TaskScheduler.scheduleTask(110, () -> {
+            ServerPlayer playerNew = ref.get();
+            if (playerNew != null) {
+                ModifiableSound.NICELIFE_NICELIST_INFO.play(playerNew);
+                ((IPlayer) playerNew).ls$message(ModifiableText.NICELIFE_NICELIST_START_INFO_PT5.get());
+            }
+        });
+    }
 
-        SoundEvent voteSound = SoundEvent.createVariableRangeEvent(IdentifierHelper.vanilla("nicelife_vote_result"));
-        PlayerUtils.playSoundToPlayers(PlayerUtils.getAllPlayers(), voteSound, 1f, 1);
-        PlayerUtils.sendTitleToPlayers(PlayerUtils.getAllPlayers(), Component.literal("§cPlayers return to normal in..."), 15, 80, 20);
+    public static void manuallyRemoveNiceListMember(ServerPlayer player) {
+        player.removeTag("nice_list");
+        if (!niceListMembers.contains(player.getUUID())) return;
+        niceListMembers.remove(player.getUUID());
+        allowedToVote.remove(player.getUUID());
+        currentSeason.reloadPlayerTeam(player);
+        ModifiableSound.NICELIFE_NICELIST_INFO.play(player);
+        ((IPlayer) player).ls$message(ModifiableText.NICELIFE_NICELIST_REMOVED.get());
+    }
+
+    public static void manuallyAddNaughtyListMember(ServerPlayer player) {
+        player.addTag("naughty_list");
+        if (naughtyListMembers.contains(player.getUUID())) return;
+        DatapackIntegration.EVENT_NAUGHTY_LIST_ADD.trigger(new DatapackIntegration.Events.MacroEntry("Player", player.getScoreboardName()));
+        naughtyListMembers.add(player.getUUID());
+        currentSeason.reloadPlayerTeam(player);
+    }
+
+    public static void manuallyRemoveNaughtyListMember(ServerPlayer player) {
+        player.removeTag("naughty_list");
+        if (!naughtyListMembers.contains(player.getUUID())) return;
+        naughtyListMembers.remove(player.getUUID());
+        currentSeason.reloadPlayerTeam(player);
+    }
+
+    public static void endNaughtyList() {
+        DatapackIntegration.EVENT_NAUGHTY_LIST_END.trigger();
+        ModifiableSound.NICELIFE_VOTE_RESULT.broadcast();
+        PlayerUtils.sendTitleToPlayers(PlayerUtils.getAllPlayers(), ModifiableText.NICELIFE_NAUGHTYLIST_END_TITLE.get(), 15, 80, 20);
 
         int delay = 95;
         TaskScheduler.scheduleTask(delay, () -> {
-            SoundEvent sound = SoundEvent.createVariableRangeEvent(IdentifierHelper.vanilla("nicelife_nicelist_countdown_3"));
-            PlayerUtils.playSoundToPlayers(PlayerUtils.getAllPlayers(), sound, 1f, 1);
-            PlayerUtils.sendTitleToPlayers(PlayerUtils.getAllPlayers(), Component.literal("§23.."), 15, 25, 15);
+            ModifiableSound.NICELIFE_NICELIST_COUNTDOWN_3.broadcast();
+            PlayerUtils.sendTitleToPlayers(PlayerUtils.getAllPlayers(), ModifiableText.NICELIFE_VOTE_COUNTDOWN_3.get(), 15, 25, 15);
         });
         delay += 40;
         TaskScheduler.scheduleTask(delay, () -> {
-            SoundEvent sound = SoundEvent.createVariableRangeEvent(IdentifierHelper.vanilla("nicelife_nicelist_countdown_2"));
-            PlayerUtils.playSoundToPlayers(PlayerUtils.getAllPlayers(), sound, 1f, 1);
-            PlayerUtils.sendTitleToPlayers(PlayerUtils.getAllPlayers(), Component.literal("§e2.."), 15, 25, 15);
+            ModifiableSound.NICELIFE_NICELIST_COUNTDOWN_2.broadcast();
+            PlayerUtils.sendTitleToPlayers(PlayerUtils.getAllPlayers(), ModifiableText.NICELIFE_VOTE_COUNTDOWN_2.get(), 15, 25, 15);
         });
         delay += 40;
         TaskScheduler.scheduleTask(delay, () -> {
-            SoundEvent sound = SoundEvent.createVariableRangeEvent(IdentifierHelper.vanilla("nicelife_nicelist_countdown_1"));
-            PlayerUtils.playSoundToPlayers(PlayerUtils.getAllPlayers(), sound, 1f, 1);
-            PlayerUtils.sendTitleToPlayers(PlayerUtils.getAllPlayers(), Component.literal("§c1.."), 15, 25, 15);
+            ModifiableSound.NICELIFE_NICELIST_COUNTDOWN_1.broadcast();
+            PlayerUtils.sendTitleToPlayers(PlayerUtils.getAllPlayers(), ModifiableText.NICELIFE_VOTE_COUNTDOWN_1.get(), 15, 25, 15);
         });
         delay += 55;
         TaskScheduler.scheduleTask(delay, () -> {
-            PlayerUtils.playSoundToPlayers(PlayerUtils.getAllPlayers(), SoundEvents.CHICKEN_EGG, 1f, 1);
-            naughtyListMembers.clear();
+            ModifiableSound.NICELIFE_NAUGHTYLIST_CLEAR.broadcast();
+            clearNaughtyListMembers();
             currentSeason.reloadAllPlayerTeams();
         });
         NiceLife.postponeTriviaStart(Time.ticks(delay+20));
     }
 
     public static void endNiceList() {
-        SoundEvent voteSound = SoundEvent.createVariableRangeEvent(IdentifierHelper.vanilla("nicelife_nicelist_end"));
-        PlayerUtils.playSoundToPlayers(PlayerUtils.getAllPlayers(), voteSound, 1f, 1);
-        PlayerUtils.sendTitleToPlayers(PlayerUtils.getAllPlayers(), Component.literal("§cThe nice vote will end in..."), 15, 80, 20);
+        DatapackIntegration.EVENT_NICE_LIST_END.trigger();
+        ModifiableSound.NICELIFE_NICELIST_END.broadcast();
+        PlayerUtils.sendTitleToPlayers(PlayerUtils.getAllPlayers(), ModifiableText.NICELIFE_NICELIST_VOTE_END_TITLE.get(), 15, 80, 20);
 
         int delay = 95;
         TaskScheduler.scheduleTask(delay, () -> {
-            SoundEvent sound = SoundEvent.createVariableRangeEvent(IdentifierHelper.vanilla("nicelife_nicelist_countdown_3"));
-            PlayerUtils.playSoundToPlayers(PlayerUtils.getAllPlayers(), sound, 1f, 1);
-            PlayerUtils.sendTitleToPlayers(PlayerUtils.getAllPlayers(), Component.literal("§23.."), 15, 25, 15);
+            ModifiableSound.NICELIFE_NICELIST_COUNTDOWN_3.broadcast();
+            PlayerUtils.sendTitleToPlayers(PlayerUtils.getAllPlayers(), ModifiableText.NICELIFE_VOTE_COUNTDOWN_3.get(), 15, 25, 15);
         });
         delay += 40;
         TaskScheduler.scheduleTask(delay, () -> {
-            SoundEvent sound = SoundEvent.createVariableRangeEvent(IdentifierHelper.vanilla("nicelife_nicelist_countdown_2"));
-            PlayerUtils.playSoundToPlayers(PlayerUtils.getAllPlayers(), sound, 1f, 1);
-            PlayerUtils.sendTitleToPlayers(PlayerUtils.getAllPlayers(), Component.literal("§e2.."), 15, 25, 15);
+            ModifiableSound.NICELIFE_NICELIST_COUNTDOWN_2.broadcast();
+            PlayerUtils.sendTitleToPlayers(PlayerUtils.getAllPlayers(), ModifiableText.NICELIFE_VOTE_COUNTDOWN_2.get(), 15, 25, 15);
         });
         delay += 40;
         TaskScheduler.scheduleTask(delay, () -> {
-            SoundEvent sound = SoundEvent.createVariableRangeEvent(IdentifierHelper.vanilla("nicelife_nicelist_countdown_1"));
-            PlayerUtils.playSoundToPlayers(PlayerUtils.getAllPlayers(), sound, 1f, 1);
-            PlayerUtils.sendTitleToPlayers(PlayerUtils.getAllPlayers(), Component.literal("§c1.."), 15, 25, 15);
+            ModifiableSound.NICELIFE_NICELIST_COUNTDOWN_1.broadcast();
+            PlayerUtils.sendTitleToPlayers(PlayerUtils.getAllPlayers(), ModifiableText.NICELIFE_VOTE_COUNTDOWN_1.get(), 15, 25, 15);
         });
         delay += 55;
         TaskScheduler.scheduleTask(delay, () -> {
@@ -368,7 +436,7 @@ public class NiceLifeVotingManager {
         for (UUID uuid : niceListMembers) {
             ServerPlayer player = PlayerUtils.getPlayer(uuid);
             if (player == null) continue;
-            if (player.ls$isDead()) continue;
+            if (((IPlayer) player).ls$isDead()) continue;
             availableVotes++;
         }
         for (Map.Entry<UUID, UUID> entry : votesByPerson.entrySet()) {
@@ -376,7 +444,7 @@ public class NiceLifeVotingManager {
             ServerPlayer votingPlayer = PlayerUtils.getPlayer(entry.getKey());
             ServerPlayer votedFor = PlayerUtils.getPlayer(votedForUUID);
             if (votingPlayer == null || votedFor == null) continue;
-            if (votingPlayer.ls$isDead() || votedFor.ls$isDead()) continue;
+            if (((IPlayer) votingPlayer).ls$isDead() || ((IPlayer) votedFor).ls$isDead()) continue;
             if (!niceListMembers.contains(votingPlayer.getUUID()) || niceListMembers.contains(votedFor.getUUID())) continue;
             validVotes++;
             if (!reloadedVotesByCount.containsKey(votedForUUID)) {
@@ -389,9 +457,8 @@ public class NiceLifeVotingManager {
 
 
         if (reloadedVotesByCount.isEmpty() || availableVotes == 0 || validVotes == 0) {
-            SoundEvent sound = SoundEvent.createVariableRangeEvent(IdentifierHelper.vanilla("nicelife_naughtylist"));
-            PlayerUtils.playSoundToPlayers(PlayerUtils.getAllPlayers(), sound, 1f, 1);
-            PlayerUtils.sendTitleToPlayers(PlayerUtils.getAllPlayers(), Component.literal("§cInsufficient votes"), 15, 80, 20);
+            ModifiableSound.NICELIFE_NAUGHTYLIST.broadcast();
+            PlayerUtils.sendTitleToPlayers(PlayerUtils.getAllPlayers(), ModifiableText.NICELIFE_NICELIST_VOTE_ERROR_INSUFFICIENT.get(), 15, 80, 20);
         }
         else {
             UUID mostVotedFor = reloadedVotesByCount.keySet().stream().iterator().next();
@@ -408,35 +475,49 @@ public class NiceLifeVotingManager {
             ServerPlayer winner = PlayerUtils.getPlayer(mostVotedFor);
 
             if (mostVotes > requiredVotes && winner != null) {
-                SoundEvent sound = SoundEvent.createVariableRangeEvent(IdentifierHelper.vanilla("nicelife_vote_result"));
-                PlayerUtils.playSoundToPlayers(PlayerUtils.getAllPlayers(), sound, 1f, 1);
-                PlayerUtils.sendTitleToPlayers(PlayerUtils.getAllPlayers(), Component.literal("§2The winner is..."), 15, 80, 20);
+                ModifiableSound.NICELIFE_VOTE_RESULT.broadcast();
+                PlayerUtils.sendTitleToPlayers(PlayerUtils.getAllPlayers(), ModifiableText.NICELIFE_NICELIST_VOTE_RESULT.get(), 15, 80, 20);
 
+                PlayerReference ref = PlayerReference.of(winner);
                 TaskScheduler.scheduleTask(85, ()-> {
-                    if (winner.ls$isAlive()) {
-                        winner.ls$addLife();
+                    ServerPlayer winnerNew = ref.get();
+                    if (winnerNew != null) {
+                        if (((IPlayer) winnerNew).ls$isAlive()) {
+                            ((IPlayer) winnerNew).ls$addLife();
+                        }
+                        currentSeason.reloadPlayerTeam(winnerNew);
+                        ModifiableSound.NICELIFE_NICELIST_WINNER.broadcast();
+                        PlayerUtils.sendTitleToPlayers(PlayerUtils.getAllPlayers(), PlayerUtils.tryGetPlayerNameWithIcon(winnerNew), 15, 80, 20);
                     }
-                    currentSeason.reloadPlayerTeam(winner);
-                    PlayerUtils.playSoundToPlayers(PlayerUtils.getAllPlayers(), SoundEvents.FIREWORK_ROCKET_LAUNCH, 1f, 1);
-                    PlayerUtils.sendTitleToPlayers(PlayerUtils.getAllPlayers(), PlayerUtils.getPlayerNameWithIcon(winner), 15, 80, 20);
                 });
             }
             else {
-                SoundEvent sound = SoundEvent.createVariableRangeEvent(IdentifierHelper.vanilla("nicelife_naughtylist"));
-                PlayerUtils.playSoundToPlayers(PlayerUtils.getAllPlayers(), sound, 1f, 1);
+                ModifiableSound.NICELIFE_NICELIST_VOTE_FAIL.broadcast();
                 if (validVotes > requiredVotes) {
-                    PlayerUtils.sendTitleToPlayers(PlayerUtils.getAllPlayers(), Component.literal("§cNo agreement reached"), 15, 80, 20);
+                    PlayerUtils.sendTitleToPlayers(PlayerUtils.getAllPlayers(), ModifiableText.NICELIFE_NICELIST_VOTE_ERROR_AGREEMENT.get(), 15, 80, 20);
                 }
                 else {
-                    PlayerUtils.sendTitleToPlayers(PlayerUtils.getAllPlayers(), Component.literal("§cInsufficient votes"), 15, 80, 20);
+                    PlayerUtils.sendTitleToPlayers(PlayerUtils.getAllPlayers(), ModifiableText.NICELIFE_NICELIST_VOTE_ERROR_INSUFFICIENT.get(), 15, 80, 20);
                 }
             }
         }
-        niceListMembers.clear();
+        clearNiceListMembers();
         currentSeason.reloadAllPlayerTeams();
-
-
         reset();
+    }
+
+    public static void clearNaughtyListMembers() {
+        for (ServerPlayer player : PlayerUtils.getAllPlayers()) {
+            player.removeTag("naughty_list");
+        }
+        naughtyListMembers.clear();
+    }
+
+    public static void clearNiceListMembers() {
+        for (ServerPlayer player : PlayerUtils.getAllPlayers()) {
+            player.removeTag("nice_list");
+        }
+        niceListMembers.clear();
     }
 
     public static boolean openNiceListLifeVote(ServerPlayer player) {
@@ -449,23 +530,23 @@ public class NiceLifeVotingManager {
             return false;
         }
 
-        NetworkHandlerServer.sendVoteScreenPacket(player, "Vote for who should get a life", false, true, false, availableForVoting);
+        LifeSeriesNetworkHandlerServer.sendVoteScreenPacket(player, ModifiableText.NICELIFE_NICELIST_VOTE_TITLE.getString(), false, true, false, availableForVoting);
         return true;
     }
 
     public static void handleNiceListLifeVote(ServerPlayer player, String vote) {
         if (voteType != VoteType.NICE_LIST_LIFE) return;
 
-        if (player.ls$isDead()) return;
+        if (((IPlayer) player).ls$isDead()) return;
         if (!niceListMembers.contains(player.getUUID())) return;
         if (vote.isEmpty()) return;
         ServerPlayer votedFor = PlayerUtils.getPlayer(vote);
         if (votedFor == null) return;
-        if (votedFor.ls$isDead()) return;
+        if (((IPlayer) votedFor).ls$isDead()) return;
         if (niceListMembers.contains(votedFor.getUUID())) return;
 
-        PlayerUtils.playSoundToPlayer(player, SoundEvents.NOTE_BLOCK_BELL.value(), 1f, 1);
-        player.sendSystemMessage(TextUtils.format("\n §6[§e!§6]§7 You voted for {}§7.\n", PlayerUtils.getPlayerNameWithIcon(votedFor)), false);
+        ModifiableSound.NICELIFE_NICELIST_VOTE.play(player);
+        ((IPlayer) player).ls$message(ModifiableText.NICELIFE_NICELIST_VOTE.get(PlayerUtils.tryGetPlayerNameWithIcon(votedFor)));
         votesByPerson.put(player.getUUID(), votedFor.getUUID());
     }
 
@@ -478,12 +559,14 @@ public class NiceLifeVotingManager {
             }
         }
         if (!niceListPlayers.isEmpty()) {
-            Component message = TextUtils.format("\n§7Don't forget to {}§7!\n", TextUtils.clickableText("§f§l/vote", TextUtils.runCommandClickEvent("/vote")));
-            PlayerUtils.playSoundToPlayers(niceListPlayers, SoundEvents.NOTE_BLOCK_BELL.value(), 1f, 1);
+            Component message = ModifiableText.NICELIFE_NICELIST_VOTE_REMINDER.get(clickVote);
+            ModifiableSound.NICELIFE_NICELIST_INFO.play(niceListPlayers);
             PlayerUtils.broadcastMessage(niceListPlayers, message);
+            PlayerListReference ref = PlayerListReference.of(niceListPlayers);
             TaskScheduler.scheduleTask(Time.seconds(30), () -> {
-                PlayerUtils.playSoundToPlayers(niceListPlayers, SoundEvents.NOTE_BLOCK_BELL.value(), 1f, 1);
-                PlayerUtils.broadcastMessage(niceListPlayers, message);
+                var niceListPlayersNew = ref.get();
+                ModifiableSound.NICELIFE_NICELIST_INFO.play(niceListPlayersNew);
+                PlayerUtils.broadcastMessage(niceListPlayersNew, message);
             });
         }
     }

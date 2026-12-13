@@ -1,31 +1,36 @@
 package net.mat0u5.lifeseries.command;
 
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
-import net.mat0u5.lifeseries.command.manager.Command;
-import net.mat0u5.lifeseries.network.NetworkHandlerServer;
+import net.mat0u5.lifeseries.LifeSeries;
+import net.mat0u5.lifeseries.command.manager.CustomCommand;
+import net.mat0u5.lifeseries.config.modifiable.ModifiableText;
+import net.mat0u5.lifeseries.network.LifeSeriesNetworkHandlerServer;
+import net.mat0u5.lifeseries.network.packets.simple.SimplePackets;
 import net.mat0u5.lifeseries.seasons.season.Seasons;
-import net.mat0u5.lifeseries.utils.enums.PacketNames;
+import net.mat0u5.lifeseries.seasons.session.SessionAction;
 import net.mat0u5.lifeseries.utils.other.OtherUtils;
-import net.mat0u5.lifeseries.utils.other.TextUtils;
-import net.mat0u5.lifeseries.utils.other.Time;
-import net.mat0u5.lifeseries.utils.player.PermissionManager;
+import net.mat0u5.matlib.utils.other.ActionText;
+import net.mat0u5.matlib.utils.other.Time;
+import net.mat0u5.matlib.utils.player.PermissionManager;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
-import static net.mat0u5.lifeseries.Main.currentSeason;
-import static net.mat0u5.lifeseries.Main.currentSession;
+import static net.mat0u5.lifeseries.LifeSeries.currentSession;
 
-public class SessionCommand extends Command {
+public class SessionCommand extends CustomCommand {
     public static final String INVALID_TIME_FORMAT_ERROR = "Invalid time format. Use h, m, s for hours, minutes, and seconds.";
 
     @Override
     public boolean isAllowed() {
-        return currentSeason.getSeason() != Seasons.UNASSIGNED;
+        return !LifeSeries.isSeason(Seasons.UNASSIGNED);
     }
 
     @Override
@@ -50,6 +55,11 @@ public class SessionCommand extends Command {
                     .executes(context -> startSession(
                         context.getSource()
                     ))
+                    .then(literal("finale")
+                        .executes(context -> startSessionFinale(
+                                context.getSource()
+                        ))
+                    )
                 )
                 .then(literal("stop")
                     .requires(PermissionManager::isAdmin)
@@ -87,6 +97,9 @@ public class SessionCommand extends Command {
                             .executes(context -> setTime(
                                 context.getSource(), StringArgumentType.getString(context, "time")
                             ))
+                        )
+                        .then(literal("infinite")
+                                .executes(context -> setTime(context.getSource(), Time.infinite()))
                         )
                     )
                     .then(literal("add")
@@ -127,31 +140,79 @@ public class SessionCommand extends Command {
                         ))
                     )
                 )
+                .then(literal("actions")
+                        .requires(PermissionManager::isAdmin)
+                        .executes(context -> showSessionActions(
+                                context.getSource()
+                        ))
+                        .then(literal("remove")
+                                .then(argument("id", IntegerArgumentType.integer(0))
+                                        .executes(context -> removeSessionAction(
+                                                context.getSource(), IntegerArgumentType.getInteger(context, "id")
+                                        ))
+                                )
+                        )
+                )
 
         );
     }
+
+    public int removeSessionAction(CommandSourceStack source, int id) {
+        if (checkBanned(source)) return -1;
+
+        boolean removedAny = currentSession.getSessionActions().removeIf(action -> {
+            if (action.id == id) {
+                sendCommandFeedback(source, ModifiableText.SESSION_ACTION_REMOVE.get(action.sessionMessage));
+                return true;
+            }
+            return false;
+        });
+
+        if (!removedAny) {
+            sendCommandFailure(source, ModifiableText.SESSION_ACTION_REMOVE_ERROR.get());
+            return -1;
+        }
+
+        return 1;
+    }
+
+    public int showSessionActions(CommandSourceStack source) {
+        if (checkBanned(source)) return -1;
+        sendCommandFeedback(source, ModifiableText.SESSION_ACTIONS.get());
+
+        List<SessionAction> actions = new ArrayList<>(currentSession.getSessionActions());
+        actions.sort(Comparator.comparingInt(action -> action.getTriggerTime().getTicks()));
+        for (SessionAction action : actions) {
+            Component actionName = Component.literal((action.visible ? "§f" : "§7")+action.sessionMessage);
+            Component removeAction = new ActionText("§l§c[-]").runCommand("Click to remove action", "/session actions remove " + action.id).get();
+            sendCommandFeedback(source, ModifiableText.SESSION_ACTION_ENTRY_REMOVABLE.get(removeAction, actionName, action.getTriggerTime().formatLong()));
+        }
+
+        return 1;
+    }
+
     public int pauseQueue(CommandSourceStack source, String timeArgument1, String timeArgument2) {
         if (checkBanned(source)) return -1;
 
         Time pauseAt = OtherUtils.parseTimeFromArgument(timeArgument1);
         if (pauseAt == null || !pauseAt.isPresent()) {
-            source.sendFailure(Component.literal(INVALID_TIME_FORMAT_ERROR));
+            sendCommandFailure(source, Component.literal(INVALID_TIME_FORMAT_ERROR));
             return -1;
         }
         Time pauseFor = OtherUtils.parseTimeFromArgument(timeArgument2);
         if (pauseFor == null || !pauseFor.isPresent()) {
-            source.sendFailure(Component.literal(INVALID_TIME_FORMAT_ERROR));
+            sendCommandFailure(source, Component.literal(INVALID_TIME_FORMAT_ERROR));
             return -1;
         }
 
-        OtherUtils.sendCommandFeedback(source, TextUtils.format("The session will pause at {} for {}", pauseAt.formatLong(), pauseFor.formatLong()));
+        sendCommandFeedback(source, ModifiableText.SESSION_PAUSE_QUEUE.get(pauseAt.formatLong(), pauseFor.formatLong()));
         currentSession.queuePause(pauseAt, pauseFor);
         return 1;
     }
 
     public int pauseQueueReset(CommandSourceStack source) {
         if (checkBanned(source)) return -1;
-        OtherUtils.sendCommandFeedback(source, Component.nullToEmpty("Reset all queued pauses"));
+        sendCommandFeedback(source, ModifiableText.SESSION_PAUSE_QUEUE_RESET.get());
 
         currentSession.discardAllQueuedPauses();
         return 1;
@@ -161,10 +222,10 @@ public class SessionCommand extends Command {
         if (checkBanned(source)) return -1;
 
         if (!currentSession.validTime()) {
-            source.sendFailure(Component.nullToEmpty("The session time has not been set yet"));
+            sendCommandFailure(source, ModifiableText.SESSION_ERROR_TIME_UNSET.get());
             return -1;
         }
-        OtherUtils.sendCommandFeedbackQuiet(source, TextUtils.format("The session ends in {}",currentSession.getRemainingTimeStr()));
+        sendCommandFeedbackQuiet(source, ModifiableText.SESSION_END_INFO.get(currentSession.getRemainingTimeStr()));
         return 1;
     }
 
@@ -173,8 +234,8 @@ public class SessionCommand extends Command {
         final ServerPlayer self = source.getPlayer();
 
         if (self == null) return -1;
-        if (NetworkHandlerServer.wasHandshakeSuccessful(self)) {
-            NetworkHandlerServer.sendStringPacket(self, PacketNames.TOGGLE_TIMER, "");
+        if (LifeSeriesNetworkHandlerServer.wasHandshakeSuccessful(self)) {
+            SimplePackets.TOGGLE_TIMER.sendToClient(self);
         }
 
         boolean isInDisplayTimer = currentSession.isInDisplayTimer(self);
@@ -183,26 +244,43 @@ public class SessionCommand extends Command {
         return 1;
     }
 
+    public int startSessionFinale(CommandSourceStack source) {
+        if (checkBanned(source)) return -1;
+
+        if (currentSession.statusStarted() || currentSession.statusPaused()) {
+            sendCommandFailure(source, ModifiableText.SESSION_ERROR_STARTED.get());
+            return -1;
+        }
+
+        sendCommandFeedback(source, ModifiableText.SESSION_STARTING_FINALE.get());
+        if (!currentSession.sessionStartFinale()) {
+            sendCommandFailure(source, ModifiableText.SESSION_START_FAIL.get());
+            return -1;
+        }
+
+        return 1;
+    }
+
     public int startSession(CommandSourceStack source) {
         if (checkBanned(source)) return -1;
 
         if (!currentSession.validTime()) {
-            source.sendFailure(Component.nullToEmpty("The session time is not set! Use '/session timer set <time>' to set the session time."));
+            sendCommandFailure(source, ModifiableText.SESSION_ERROR_TIME_UNSET.get());
             return -1;
         }
         if (currentSession.statusStarted()) {
-            source.sendFailure(Component.nullToEmpty("The session has already started"));
+            sendCommandFailure(source, ModifiableText.SESSION_ERROR_STARTED.get());
             return -1;
         }
         if (currentSession.statusPaused()) {
-            OtherUtils.sendCommandFeedback(source, Component.nullToEmpty("§7Unpausing session..."));
+            sendCommandFeedback(source, ModifiableText.SESSION_UNPAUSING.get());
             currentSession.sessionPause();
             return 1;
         }
 
-        OtherUtils.sendCommandFeedback(source, Component.nullToEmpty("Starting session..."));
+        sendCommandFeedback(source, ModifiableText.SESSION_STARTING.get());
         if (!currentSession.sessionStart()) {
-            source.sendFailure(Component.nullToEmpty("Could not start session"));
+            sendCommandFailure(source, ModifiableText.SESSION_START_FAIL.get());
             return -1;
         }
 
@@ -213,11 +291,11 @@ public class SessionCommand extends Command {
         if (checkBanned(source)) return -1;
 
         if (currentSession.statusNotStarted() || currentSession.statusFinished()) {
-            source.sendFailure(Component.nullToEmpty("The session has not yet started"));
+            sendCommandFailure(source, ModifiableText.SESSION_ERROR_NOTSTARTED.get());
             return -1;
         }
 
-        OtherUtils.sendCommandFeedback(source, Component.nullToEmpty("§7Stopping session..."));
+        sendCommandFeedback(source, ModifiableText.SESSION_STOPPING.get());
         currentSession.sessionEnd();
         return 1;
     }
@@ -226,16 +304,16 @@ public class SessionCommand extends Command {
         if (checkBanned(source)) return -1;
 
         if (currentSession.statusNotStarted() || currentSession.statusFinished()) {
-            source.sendFailure(Component.nullToEmpty("The session has not yet started"));
+            sendCommandFailure(source, ModifiableText.SESSION_ERROR_NOTSTARTED.get());
             return -1;
         }
 
         if (currentSession.statusPaused()) {
-            OtherUtils.sendCommandFeedback(source, Component.nullToEmpty("§7Unpausing session..."));
+            sendCommandFeedback(source, ModifiableText.SESSION_UNPAUSING.get());
             currentSession.sessionPause();
         }
         else {
-            OtherUtils.sendCommandFeedback(source, Component.nullToEmpty("§7Pausing session..."));
+            sendCommandFeedback(source, ModifiableText.SESSION_PAUSING.get());
             currentSession.queuePause(currentSession.getPassedTime(), Time.hours(10_000));
         }
 
@@ -247,10 +325,10 @@ public class SessionCommand extends Command {
 
         Time timeTotal = OtherUtils.parseTimeFromArgument(timeArgument);
         if (timeTotal == null || !timeTotal.isPresent()) {
-            source.sendFailure(Component.literal(INVALID_TIME_FORMAT_ERROR));
+            sendCommandFailure(source, Component.literal(INVALID_TIME_FORMAT_ERROR));
             return -1;
         }
-        OtherUtils.sendCommandFeedback(source, TextUtils.format("Skipped {} in the session length", timeTotal.formatLong()));
+        sendCommandFeedback(source, ModifiableText.SESSION_SKIP.get(timeTotal.formatLong()));
         currentSession.passTime(timeTotal);
         return 1;
     }
@@ -260,12 +338,23 @@ public class SessionCommand extends Command {
 
         Time timeTotal = OtherUtils.parseTimeFromArgument(timeArgument);
         if (timeTotal == null || !timeTotal.isPresent()) {
-            source.sendFailure(Component.literal(INVALID_TIME_FORMAT_ERROR));
+            sendCommandFailure(source, Component.literal(INVALID_TIME_FORMAT_ERROR));
             return -1;
         }
-        currentSession.setSessionLength(timeTotal);
 
-        OtherUtils.sendCommandFeedback(source, TextUtils.format("The session length has been set to {}", timeTotal.formatLong()));
+        return setTime(source, timeTotal);
+    }
+
+    public int setTime(CommandSourceStack source, Time time) {
+        currentSession.setSessionLength(time);
+
+        if (!time.isInfinite()) {
+            sendCommandFeedback(source, ModifiableText.SESSION_LENGTH_SET.get(time.formatLong()));
+        }
+        else {
+            sendCommandFeedback(source, ModifiableText.SESSION_LENGTH_SET_INFINITE.get());
+        }
+
         return 1;
     }
 
@@ -274,12 +363,12 @@ public class SessionCommand extends Command {
 
         Time timeTotal = OtherUtils.parseTimeFromArgument(timeArgument);
         if (timeTotal == null || !timeTotal.isPresent()) {
-            source.sendFailure(Component.literal(INVALID_TIME_FORMAT_ERROR));
+            sendCommandFailure(source, Component.literal(INVALID_TIME_FORMAT_ERROR));
             return -1;
         }
         currentSession.addSessionLength(timeTotal);
 
-        OtherUtils.sendCommandFeedback(source, TextUtils.format("Added {} to the session length", timeTotal.formatLong()));
+        sendCommandFeedback(source, ModifiableText.SESSION_LENGTH_ADD.get(timeTotal.formatLong()));
         return 1;
     }
 
@@ -288,12 +377,12 @@ public class SessionCommand extends Command {
 
         Time timeTotal = OtherUtils.parseTimeFromArgument(timeArgument);
         if (timeTotal == null || !timeTotal.isPresent()) {
-            source.sendFailure(Component.literal(INVALID_TIME_FORMAT_ERROR));
+            sendCommandFailure(source, Component.literal(INVALID_TIME_FORMAT_ERROR));
             return -1;
         }
         currentSession.removeSessionLength(timeTotal);
 
-        OtherUtils.sendCommandFeedback(source, TextUtils.format("Removed {} from the session length", timeTotal.formatLong()));
+        sendCommandFeedback(source, ModifiableText.SESSION_LENGTH_REMOVE.get(timeTotal.formatLong()));
         return 1;
     }
 }

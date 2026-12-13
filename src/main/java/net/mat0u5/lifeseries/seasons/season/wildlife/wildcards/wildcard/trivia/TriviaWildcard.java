@@ -1,43 +1,49 @@
 package net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.trivia;
 
+import net.mat0u5.lifeseries.LifeSeries;
+import net.mat0u5.lifeseries.config.modifiable.ModifiableSound;
+import net.mat0u5.lifeseries.config.modifiable.ModifiableText;
 import net.mat0u5.lifeseries.entity.snail.Snail;
+import net.mat0u5.lifeseries.entity.snail.server.SnailPathfinding;
 import net.mat0u5.lifeseries.entity.triviabot.TriviaBot;
 import net.mat0u5.lifeseries.entity.triviabot.server.TriviaBotPathfinding;
 import net.mat0u5.lifeseries.entity.triviabot.server.trivia.WildLifeTriviaHandler;
-import net.mat0u5.lifeseries.network.NetworkHandlerServer;
+import net.mat0u5.lifeseries.network.packets.simple.SimplePackets;
 import net.mat0u5.lifeseries.registries.MobRegistry;
+import net.mat0u5.lifeseries.seasons.season.wildlife.WildLifeConfig;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.Wildcard;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.Wildcards;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.SizeShifting;
 import net.mat0u5.lifeseries.seasons.session.SessionTranscript;
-import net.mat0u5.lifeseries.utils.enums.PacketNames;
-import net.mat0u5.lifeseries.utils.other.Time;
-import net.mat0u5.lifeseries.utils.other.Tuple;
-import net.mat0u5.lifeseries.utils.player.AttributeUtils;
+import net.mat0u5.lifeseries.utils.interfaces.IPlayer;
 import net.mat0u5.lifeseries.utils.player.PlayerUtils;
 import net.mat0u5.lifeseries.utils.world.DatapackIntegration;
-import net.mat0u5.lifeseries.utils.world.LevelUtils;
+import net.mat0u5.matlib.config.entry.ConfigRef;
+import net.mat0u5.matlib.utils.other.Time;
+import net.mat0u5.matlib.utils.other.Tuple;
+import net.mat0u5.matlib.utils.player.AttributeUtils;
+import net.mat0u5.matlib.utils.world.LevelUtils;
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
 
 import java.io.IOException;
 import java.util.*;
 
-import static net.mat0u5.lifeseries.Main.*;
+import static net.mat0u5.lifeseries.LifeSeries.currentSession;
+import static net.mat0u5.lifeseries.LifeSeries.livesManager;
+import static net.mat0u5.matlib.MatLib.server;
 
 public class TriviaWildcard extends Wildcard {
+    private static Time infiniteSessionFakeTime = Time.hours(2);
     private static final Map<UUID, Queue<Integer>> playerSpawnQueue = new HashMap<>();
     private static final Map<UUID, Integer> spawnedBotsFor = new HashMap<>();
     public static final Map<UUID, Snail> snails = new HashMap<>();
     private static boolean globalScheduleInitialized = false;
     public static Map<UUID, TriviaBot> bots = new HashMap<>();
     public static Time activatedAt = Time.nullTime();
-    public static int TRIVIA_BOTS_PER_PLAYER = 5;
+    public static final ConfigRef<Integer> TRIVIA_BOTS_PER_PLAYER = ConfigRef.of(() -> WildLifeConfig.get().WILDCARD_TRIVIA_BOTS_PER_PLAYER);
     public static int MIN_BOT_DELAY = 8400;
     public static TriviaQuestionManager easyTrivia;
     public static TriviaQuestionManager normalTrivia;
@@ -87,9 +93,9 @@ public class TriviaWildcard extends Wildcard {
         WildLifeTriviaHandler.cursedHeartPlayers.clear();
         WildLifeTriviaHandler.cursedMoonJumpPlayers.clear();
         if (!currentSession.statusStarted()) {
-            PlayerUtils.broadcastMessageToAdmins(Component.nullToEmpty("§7You must start a session for trivia bots to spawn!"));
+            PlayerUtils.broadcastMessageToAdmins(ModifiableText.WILDLIFE_TRIVIA_NOTICE_START.get());
         }
-        PlayerUtils.broadcastMessageToAdmins(Component.nullToEmpty("§7You can modify the trivia questions in the config files (./config/lifeseries/wildlife/*-trivia)"));
+        PlayerUtils.broadcastMessageToAdmins(ModifiableText.WILDLIFE_TRIVIA_NOTICE.get());
         super.activate();
     }
 
@@ -115,7 +121,8 @@ public class TriviaWildcard extends Wildcard {
     public void trySpawnBots() {
         int currentTick = currentSession.getPassedTime().getTicks();
         int sessionStart = activatedAt.getTicks();
-        int sessionEnd = currentSession.getSessionLength().getTicks() - 6000; // Don't spawn bots 5 minutes before the end
+        int sessionLengthTicks = currentSession.isInfiniteSession() ? infiniteSessionFakeTime.getTicks() : currentSession.getSessionLength().getTicks();
+        int sessionEnd = sessionLengthTicks - 6000; // Don't spawn bots 5 minutes before the end
         int availableTime = sessionEnd - sessionStart;
 
         List<ServerPlayer> players = livesManager.getAlivePlayers();
@@ -189,6 +196,7 @@ public class TriviaWildcard extends Wildcard {
 
     public static void reload() {
         resetQueue();
+        WildLifeTriviaHandler.reload();
     }
 
     public static void resetQueue() {
@@ -213,18 +221,36 @@ public class TriviaWildcard extends Wildcard {
     }
     public static void spawnBotFor(ServerPlayer player, BlockPos pos) {
         resetPlayerOnBotSpawn(player);
-        TriviaBot bot = LevelUtils.spawnEntity(MobRegistry.TRIVIA_BOT, player.ls$getServerLevel(), pos);
+        ServerLevel level = ((IPlayer) player).ls$getServerLevel();
+        TriviaBot bot = LevelUtils.spawnEntity(MobRegistry.TRIVIA_BOT, level, pos);
         if (bot != null) {
             SessionTranscript.newTriviaBot(player);
             bot.serverData.setBoundPlayer(player);
             bots.put(player.getUUID(), bot);
-            player.ls$playNotifySound(SoundEvents.LIGHTNING_BOLT_THUNDER, SoundSource.MASTER, 0.5f, 1);
-            NetworkHandlerServer.sendNumberPacket(player, PacketNames.FAKE_THUNDER, 7);
+            ModifiableSound.WILDLIFE_TRIVIA_BOT_SPAWN.play(player, 0.5f, 1);
+            SimplePackets.FAKE_THUNDER.sendToClient(7, player);
             DatapackIntegration.EVENT_TRIVIA_BOT_SPAWN.trigger(List.of(
                     new DatapackIntegration.Events.MacroEntry("Player", player.getScoreboardName()),
                     new DatapackIntegration.Events.MacroEntry("TriviaBot", bot.getStringUUID())
             ));
         }
+    }
+
+    public static Snail spawnTriviaSnailFor(ServerPlayer player) {
+        BlockPos pos = SnailPathfinding.getBlockPosNearPlayer(player, 30);
+        if (pos == null) pos = player.blockPosition().offset(0,30,0);
+        return spawnTriviaSnailFor(player, pos);
+    }
+
+    public static Snail spawnTriviaSnailFor(ServerPlayer player, BlockPos pos) {
+        if (player == null || pos == null) return null;
+        Snail snail = LevelUtils.spawnEntity(MobRegistry.SNAIL, ((IPlayer) player).ls$getServerLevel(), pos);
+        if (snail != null) {
+            snail.setFromTrivia(true);
+            snail.serverData.setBoundPlayer(player);
+            snails.put(player.getUUID(), snail);
+        }
+        return snail;
     }
 
     public static void resetPlayerOnBotSpawn(ServerPlayer player) {
@@ -238,7 +264,7 @@ public class TriviaWildcard extends Wildcard {
 
         resetPlayerPunishments(player);
 
-        NetworkHandlerServer.sendStringPacket(player, PacketNames.RESET_TRIVIA, "true");
+        SimplePackets.RESET_TRIVIA.sendToClient(player);
     }
 
     public static void resetPlayerPunishments(ServerPlayer player) {
@@ -250,16 +276,16 @@ public class TriviaWildcard extends Wildcard {
         }
         if (WildLifeTriviaHandler.cursedHeartPlayers.contains(player.getUUID())) {
             WildLifeTriviaHandler.cursedHeartPlayers.remove(player.getUUID());
-            AttributeUtils.resetMaxPlayerHealthIfNecessary(player);
+            PlayerUtils.resetMaxPlayerHealthIfNecessary(player);
         }
         if (WildLifeTriviaHandler.cursedMoonJumpPlayers.contains(player.getUUID())) {
             WildLifeTriviaHandler.cursedMoonJumpPlayers.remove(player.getUUID());
-            AttributeUtils.resetPlayerJumpHeight(player);
+            AttributeUtils.JUMP_STRENGTH.of(player).reset();
         }
 
         WildLifeTriviaHandler.cursedSliding.remove(player.getUUID());
         WildLifeTriviaHandler.cursedRoboticVoicePlayers.remove(player.getUUID());
-        NetworkHandlerServer.sendLongPacket(player, PacketNames.CURSE_SLIDING, 0);
+        SimplePackets.CURSE_SLIDING.sendToClient(0L, player);
     }
 
     public static void killAllBots() {
@@ -273,9 +299,7 @@ public class TriviaWildcard extends Wildcard {
             }
         }
         toKill.forEach(Entity::discard);
-        for (ServerPlayer player : PlayerUtils.getAllPlayers()) {
-            NetworkHandlerServer.sendStringPacket(player, PacketNames.RESET_TRIVIA, "true");
-        }
+        SimplePackets.RESET_TRIVIA.sendToAllClients();
     }
 
     public static void killAllTriviaSnails() {
@@ -321,15 +345,15 @@ public class TriviaWildcard extends Wildcard {
         int difficulty = 1 + player.getRandom().nextInt(3);
         try {
             if (difficulty == 1) {
-                return new Tuple<>(difficulty, getEasyQuestion());
+                return Tuple.of(difficulty, getEasyQuestion());
             }
             if (difficulty == 2) {
-                return new Tuple<>(difficulty, getNormalQuestion());
+                return Tuple.of(difficulty, getNormalQuestion());
             }
-            return new Tuple<>(difficulty, getHardQuestion());
+            return Tuple.of(difficulty, getHardQuestion());
         } catch(Exception e) {
-            LOGGER.error(e.toString());
-            return new Tuple<>(difficulty, TriviaQuestion.getDefault());
+            LifeSeries.LOGGER.error(e.toString());
+            return Tuple.of(difficulty, TriviaQuestion.getDefault());
         }
     }
 
@@ -394,11 +418,18 @@ public class TriviaWildcard extends Wildcard {
     }
 
     public static int getBotsPerPlayer() {
-        if (isBuffed()) return TRIVIA_BOTS_PER_PLAYER*2;
-        return TRIVIA_BOTS_PER_PLAYER;
+        if (isBuffed()) return TRIVIA_BOTS_PER_PLAYER.get()*2;
+        return TRIVIA_BOTS_PER_PLAYER.get();
     }
 
     public static boolean isBuffed() {
         return Wildcard.isFinale();
+    }
+
+    public static void reloadSkins() {
+        for (TriviaBot triviaBot : bots.values()) {
+            if (triviaBot == null) continue;
+            triviaBot.serverData.updateSkin(triviaBot.serverData.getBoundPlayer());
+        }
     }
 }

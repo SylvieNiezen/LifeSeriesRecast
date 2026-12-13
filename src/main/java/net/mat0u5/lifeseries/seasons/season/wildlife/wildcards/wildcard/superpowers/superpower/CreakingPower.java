@@ -1,37 +1,48 @@
 package net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.superpowers.superpower;
 
+import net.mat0u5.lifeseries.seasons.season.wildlife.WildLifeConfig;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.superpowers.Superpowers;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.superpowers.ToggleableSuperpower;
-import net.mat0u5.lifeseries.utils.player.PlayerUtils;
-import net.mat0u5.lifeseries.utils.player.TeamUtils;
+import net.mat0u5.lifeseries.utils.interfaces.IPlayer;
+import net.mat0u5.matlib.config.entry.ConfigRef;
+import net.mat0u5.matlib.utils.player.TeamUtils;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.scores.PlayerTeam;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
 //? if >= 1.21.2 {
-import net.mat0u5.lifeseries.utils.world.LevelUtils;
+import net.mat0u5.matlib.utils.world.LevelUtils;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.EntitySpawnReason;
-import net.minecraft.world.entity.EntityType;
+//? if <= 26.1 {
+//import net.minecraft.world.entity.EntityType;
+//?} else {
+import net.minecraft.world.entity.EntityTypes;
+//?}
 import net.minecraft.world.entity.monster.creaking.Creaking;
 import net.minecraft.world.phys.AABB;
-import static net.mat0u5.lifeseries.Main.currentSeason;
-import static net.mat0u5.lifeseries.Main.server;
+import static net.mat0u5.lifeseries.LifeSeries.currentSeason;
+import static net.mat0u5.matlib.MatLib.server;
 //?}
-
 //? if = 1.21.2
-/*import net.minecraft.core.particles.TargetColorParticleOption;*/
+//import net.minecraft.core.particles.TargetColorParticleOption;
 //? if >= 1.21.4
 import net.minecraft.core.particles.TrailParticleOption;
+//? if >= 26.2
+import net.minecraft.world.scores.TeamColor;
 
 public class CreakingPower extends ToggleableSuperpower {
+    public static final ConfigRef<Integer> CREAKING_AMOUNT = ConfigRef.of(() -> WildLifeConfig.get().WILDCARD_SUPERPOWERS_CREAKING_AMOUNT);
+    public static final ConfigRef<Boolean> SHOW_PARTICLES = ConfigRef.of(() -> WildLifeConfig.get().WILDCARD_SUPERPOWERS_CREAKING_PARTICLES);
+    public static int COOLDOWN_MILLIS = 10000;
     public static final List<UUID> allCreatedEntities = new ArrayList<>();
 
     private final List<String> createdTeams = new ArrayList<>();
@@ -52,7 +63,9 @@ public class CreakingPower extends ToggleableSuperpower {
     public void tick() {
         if (!active) return;
         //? if >= 1.21.2 {
-        spawnTrailParticles();
+        if (SHOW_PARTICLES.get()) {
+            spawnTrailParticles();
+        }
         //?}
     }
 
@@ -61,21 +74,29 @@ public class CreakingPower extends ToggleableSuperpower {
         super.activate();
         ServerPlayer player = getPlayer();
         if (player == null) return;
-        ServerLevel playerLevel = player.ls$getServerLevel();
+        ServerLevel playerLevel = ((IPlayer) player).ls$getServerLevel();
 
         PlayerTeam playerTeam = TeamUtils.getPlayerTeam(player);
         if (playerTeam == null) return;
         String newTeamName = "creaking_"+player.getScoreboardName();
         TeamUtils.deleteTeam(newTeamName);
-        TeamUtils.createTeam(newTeamName, playerTeam.getDisplayName().getString(), playerTeam.getColor());
+        //? if <= 26.1 {
+        //TeamUtils.createTeam(newTeamName, playerTeam.getDisplayName().getString(), playerTeam.getColor());
+        //?} else {
+        TeamUtils.createTeam(newTeamName, playerTeam.getDisplayName().getString(), playerTeam.getColor().orElse(TeamColor.WHITE));
+        //?}
         createdTeams.add(newTeamName);
 
         //? if >= 1.21.2 {
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < CREAKING_AMOUNT.get(); i++) {
             BlockPos spawnPos =  LevelUtils.getCloseBlockPos(playerLevel, player.blockPosition(), 6, 3, true);
-            Creaking creaking = EntityType.CREAKING.spawn(playerLevel, spawnPos, EntitySpawnReason.COMMAND);
+            Creaking creaking = EntityTypes.CREAKING.spawn(playerLevel, spawnPos, EntitySpawnReason.COMMAND);
             if (creaking != null) {
-                creaking.setInvulnerable(true);
+                //? if <= 26.2 {
+                //creaking.setInvulnerable(true);
+                 //?} else {
+                creaking.setPermanentlyInvulnerable(true);
+                //?}
                 creaking.addTag("creakingFromSuperpower");
                 createdEntities.add(creaking);
                 allCreatedEntities.add(creaking.getUUID());
@@ -108,14 +129,14 @@ public class CreakingPower extends ToggleableSuperpower {
 
     @Override
     public int deactivateCooldownMillis() {
-        return 10000;
+        return COOLDOWN_MILLIS;
     }
 
     private static void makeFriendly(String teamName, Entity entity, ServerPlayer player) {
         TeamUtils.addEntityToTeam(teamName, player);
         TeamUtils.addEntityToTeam(teamName, entity);
         Vec3 entityPos = entity.position();
-        player.ls$getServerLevel().sendParticles(
+        ((IPlayer) player).ls$getServerLevel().sendParticles(
                 ParticleTypes.EXPLOSION,
                 entityPos.x(), entityPos.y(), entityPos.z(),
                 1, 0, 0, 0, 0
@@ -125,7 +146,7 @@ public class CreakingPower extends ToggleableSuperpower {
     public void spawnTrailParticles() {
         ServerPlayer player = getPlayer();
         if (player == null) return;
-        ServerLevel level = player.ls$getServerLevel();
+        ServerLevel level = ((IPlayer) player).ls$getServerLevel();
         if (level == null) return;
         for (Creaking creakingEntity : createdEntities) {
             if (creakingEntity.getRandom().nextInt(50)==0) {
@@ -140,7 +161,7 @@ public class CreakingPower extends ToggleableSuperpower {
     public void spawnTrailParticles(Creaking creaking, int count, boolean towardsPlayer) {
         ServerPlayer player = getPlayer();
         if (player == null) return;
-        ServerLevel level = player.ls$getServerLevel();
+        ServerLevel level = ((IPlayer) player).ls$getServerLevel();
         if (level == null) return;
 
         int i = towardsPlayer ? 16545810 : 6250335;
@@ -175,10 +196,10 @@ public class CreakingPower extends ToggleableSuperpower {
                 if (!(entity instanceof Creaking)) return;
                 if (allCreatedEntities.contains(entity.getUUID())) return;
                 //? if <= 1.21.11 {
-                if (!entity.getTags().contains("creakingFromSuperpower")) return;
+                //if (!entity.getTags().contains("creakingFromSuperpower")) return;
                 //?} else {
-                /*if (!entity.entityTags().contains("creakingFromSuperpower")) return;
-                *///?}
+                if (!entity.entityTags().contains("creakingFromSuperpower")) return;
+                //?}
                 toKill.add(entity);
             });
             toKill.forEach(Entity::discard);

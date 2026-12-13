@@ -1,20 +1,28 @@
 package net.mat0u5.lifeseries.seasons.season.secretlife;
 
-import net.mat0u5.lifeseries.config.ConfigManager;
+import net.mat0u5.lifeseries.LifeSeries;
+import net.mat0u5.lifeseries.config.SeasonConfig;
+import net.mat0u5.lifeseries.config.modifiable.ModifiableText;
 import net.mat0u5.lifeseries.seasons.season.Season;
 import net.mat0u5.lifeseries.seasons.season.Seasons;
 import net.mat0u5.lifeseries.seasons.session.SessionAction;
 import net.mat0u5.lifeseries.seasons.session.SessionStatus;
 import net.mat0u5.lifeseries.seasons.session.SessionTranscript;
+import net.mat0u5.lifeseries.seasons.subin.SubInManager;
+import net.mat0u5.lifeseries.utils.interfaces.IPlayer;
 import net.mat0u5.lifeseries.utils.other.OtherUtils;
 import net.mat0u5.lifeseries.utils.other.TaskScheduler;
-import net.mat0u5.lifeseries.utils.other.TextUtils;
-import net.mat0u5.lifeseries.utils.other.Time;
-import net.mat0u5.lifeseries.utils.player.AttributeUtils;
 import net.mat0u5.lifeseries.utils.player.PlayerUtils;
 import net.mat0u5.lifeseries.utils.world.ItemSpawner;
-import net.mat0u5.lifeseries.utils.world.ItemStackUtils;
-import net.minecraft.ChatFormatting;
+import net.mat0u5.matlib.config.entry.ConfigRef;
+import net.mat0u5.matlib.events.EventResult;
+import net.mat0u5.matlib.events.server.ServerEntityEvents;
+import net.mat0u5.matlib.utils.other.ActionText;
+import net.mat0u5.matlib.utils.other.TextUtils;
+import net.mat0u5.matlib.utils.other.Time;
+import net.mat0u5.matlib.utils.player.AttributeUtils;
+import net.mat0u5.matlib.utils.player.PlayerReference;
+import net.mat0u5.matlib.utils.world.ItemStackUtils;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
@@ -26,52 +34,65 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.alchemy.Potions;
 import net.minecraft.world.item.enchantment.Enchantments;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import net.minecraft.world.level.gamerules.GameRules;
 
 import java.util.*;
 
-import static net.mat0u5.lifeseries.Main.*;
+import static net.mat0u5.lifeseries.LifeSeries.currentSeason;
+import static net.mat0u5.lifeseries.LifeSeries.currentSession;
+import static net.mat0u5.matlib.MatLib.server;
 
 //? if <= 1.20.5 {
 /*import net.minecraft.world.item.EnchantedBookItem;
 import net.minecraft.world.item.enchantment.EnchantmentInstance;
 *///?}
 //? if <= 1.20.3 {
-/*import net.minecraft.world.item.alchemy.PotionUtils;
-*///?} else {
+//import net.minecraft.world.item.alchemy.PotionUtils;
+//?} else {
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.component.CustomData;
 //?}
-
 //? if >= 1.21.9 {
-import net.minecraft.world.entity.EntityType;
+//? if <= 26.1 {
+//import net.minecraft.world.entity.EntityType;
+//?} else {
+import net.minecraft.world.entity.EntityTypes;
+//?}
 import net.minecraft.world.item.component.TypedEntityData;
 //?}
 
-//? if <= 1.21.9
-//import net.minecraft.world.level.GameRules;
-//? if > 1.21.9
-import net.minecraft.world.level.gamerules.GameRules;
-
 public class SecretLife extends Season {
-    public static double MAX_HEALTH = 60.0d;
-    public static double MAX_KILL_HEALTH = 1000.0d;
-    public static boolean ONLY_LOSE_HEARTS_IN_SESSION = false;
+    public static final ConfigRef<Integer> MAX_HEALTH = ConfigRef.of(() -> LifeSeries.seasonConfig.MAX_PLAYER_HEALTH);
+    public static final ConfigRef<Integer> MAX_KILL_HEALTH = ConfigRef.of(() -> SecretLifeConfig.get().MAX_PLAYER_KILL_HEALTH);
+    public static final ConfigRef<Boolean> ONLY_LOSE_HEARTS_IN_SESSION = ConfigRef.of(() -> SecretLifeConfig.get().ONLY_LOSE_HEARTS_IN_SESSION);
 
     public ItemSpawner itemSpawner;
-    SessionAction taskWarningAction = new SessionAction(Time.minutes(-5).add(Time.seconds(1))) {
+    SessionAction taskWarningAction = new SessionAction.Invisible(Time.minutes(-5).add(Time.seconds(1)), "Task end 5 minute warning") {
         @Override
         public void trigger() {
-            PlayerUtils.broadcastMessage(Component.literal("Go submit / fail your secret tasks if you haven't!").withStyle(ChatFormatting.GRAY));
+            PlayerUtils.broadcastMessage(ModifiableText.SECRETLIFE_TASK_WARNING_5MIN.get());
         }
     };
-    SessionAction taskWarningAction2 = new SessionAction(Time.minutes(-30).add(Time.seconds(1))) {
+    SessionAction taskWarningAction2 = new SessionAction.Invisible(Time.minutes(-30).add(Time.seconds(1)), "Task end 30 minute warning") {
         @Override
         public void trigger() {
-            PlayerUtils.broadcastMessage(Component.literal("You better start finishing your secret tasks if you haven't already!").withStyle(ChatFormatting.GRAY));
+            PlayerUtils.broadcastMessage(ModifiableText.SECRETLIFE_TASK_WARNING_30MIN.get());
         }
     };
+
+    public static void registerSecretLifeEvents() {
+        ServerEntityEvents.PRE_HEAL.register((entity, amount) -> {
+            if (LifeSeries.isClientOrDisabled()) return EventResult.PASS;
+            if (!(currentSeason instanceof SecretLife secretLife)) return EventResult.PASS;
+            if (!secretLife.canChangeHealth()) return EventResult.PASS;
+
+            if (entity instanceof ServerPlayer) {
+                return EventResult.DENY;
+            }
+            return EventResult.PASS;
+        });
+    }
 
     @Override
     public Seasons getSeason() {
@@ -79,7 +100,7 @@ public class SecretLife extends Season {
     }
 
     @Override
-    public ConfigManager createConfig() {
+    public SeasonConfig createConfig() {
         TaskManager.initialize();
         return new SecretLifeConfig();
     }
@@ -98,27 +119,9 @@ public class SecretLife extends Season {
     }
 
     @Override
-    public void reload() {
-        super.reload();
-        MAX_HEALTH = seasonConfig.MAX_PLAYER_HEALTH.get(seasonConfig);
-        MAX_KILL_HEALTH = SecretLifeConfig.MAX_PLAYER_KILL_HEALTH.get(seasonConfig);
-        TaskManager.EASY_SUCCESS = SecretLifeConfig.TASK_HEALTH_EASY_PASS.get(seasonConfig);
-        TaskManager.EASY_FAIL = SecretLifeConfig.TASK_HEALTH_EASY_FAIL.get(seasonConfig);
-        TaskManager.HARD_SUCCESS = SecretLifeConfig.TASK_HEALTH_HARD_PASS.get(seasonConfig);
-        TaskManager.HARD_FAIL = SecretLifeConfig.TASK_HEALTH_HARD_FAIL.get(seasonConfig);
-        TaskManager.RED_SUCCESS = SecretLifeConfig.TASK_HEALTH_RED_PASS.get(seasonConfig);
-        TaskManager.RED_FAIL = SecretLifeConfig.TASK_HEALTH_RED_FAIL.get(seasonConfig);
-        TaskManager.ASSIGN_TASKS_MINUTE = SecretLifeConfig.ASSIGN_TASKS_MINUTE.get(seasonConfig);
-        TaskManager.BROADCAST_SECRET_KEEPER = SecretLifeConfig.BROADCAST_SECRET_KEEPER.get(seasonConfig);
-        TaskManager.CONSTANT_TASKS = SecretLifeConfig.CONSTANT_TASKS.get(seasonConfig);
-        TaskManager.PUBLIC_TASKS_ON_SUBMIT = SecretLifeConfig.BROADCAST_TASKS_WHEN_SUBMITTED.get(seasonConfig);
-        ONLY_LOSE_HEARTS_IN_SESSION = SecretLifeConfig.ONLY_LOSE_HEARTS_IN_SESSION.get(seasonConfig);
-        TaskManager.TASKS_NEED_CONFIRMATION = SecretLifeConfig.TASKS_NEED_CONFIRMATION.get(seasonConfig);
-    }
-
-    @Override
     public void onPlayerRespawn(ServerPlayer player) {
         super.onPlayerRespawn(player);
+        UUID uuid = SubInManager.getOrSub(player);
         if (giveBookOnRespawn.containsKey(player.getUUID())) {
             ItemStack book = giveBookOnRespawn.get(player.getUUID());
             giveBookOnRespawn.remove(player.getUUID());
@@ -126,8 +129,11 @@ public class SecretLife extends Season {
                 player.getInventory().add(book);
             }
         }
+
+        if (((IPlayer) player).ls$isDead()) return;
+
         TaskTypes type = TaskManager.getPlayersTaskType(player);
-        if (player.ls$isOnLastLife(false) && TaskManager.submittedOrFailed.contains(player.getUUID()) && type == null && currentSession.statusStarted()) {
+        if (((IPlayer) player).ls$isOnLastLife(false) && TaskManager.submittedOrFailed.contains(uuid) && type == null && currentSession.statusStarted() && !currentSession().isFinale()) {
             TaskManager.chooseTasks(List.of(player), TaskTypes.RED);
         }
     }
@@ -175,14 +181,7 @@ public class SecretLife extends Season {
         itemSpawner.addItem(pot3, 10);
 
         //Enchanted Books
-        //? if <= 1.20.3 {
-        /*itemSpawner.addItem(Objects.requireNonNull(EnchantedBookItem.createForEnchantment(new EnchantmentInstance(Enchantments.ALL_DAMAGE_PROTECTION, 3))), 10);
-        itemSpawner.addItem(Objects.requireNonNull(EnchantedBookItem.createForEnchantment(new EnchantmentInstance(Enchantments.FALL_PROTECTION, 3))), 10);
-        itemSpawner.addItem(Objects.requireNonNull(EnchantedBookItem.createForEnchantment(new EnchantmentInstance(Enchantments.SILK_TOUCH, 1))), 10);
-        itemSpawner.addItem(Objects.requireNonNull(EnchantedBookItem.createForEnchantment(new EnchantmentInstance(Enchantments.BLOCK_FORTUNE, 3))), 10);
-        itemSpawner.addItem(Objects.requireNonNull(EnchantedBookItem.createForEnchantment(new EnchantmentInstance(Enchantments.MOB_LOOTING, 3))), 10);
-        itemSpawner.addItem(Objects.requireNonNull(EnchantedBookItem.createForEnchantment(new EnchantmentInstance(Enchantments.BLOCK_EFFICIENCY, 4))), 10);
-        *///?} else if <= 1.20.5 {
+        //? if <= 1.20.5 {
         /*itemSpawner.addItem(Objects.requireNonNull(EnchantedBookItem.createForEnchantment(new EnchantmentInstance(Enchantments.PROTECTION, 3))), 10);
         itemSpawner.addItem(Objects.requireNonNull(EnchantedBookItem.createForEnchantment(new EnchantmentInstance(Enchantments.FEATHER_FALLING, 3))), 10);
         itemSpawner.addItem(Objects.requireNonNull(EnchantedBookItem.createForEnchantment(new EnchantmentInstance(Enchantments.SILK_TOUCH, 1))), 10);
@@ -253,9 +252,9 @@ public class SecretLife extends Season {
         skeletonHorse.set(DataComponents.ENTITY_DATA, nbtSkeleton);
         camel.set(DataComponents.ENTITY_DATA, nbtCamel);
         *///?} else if > 1.21.6 {
-        zombieHorse.set(DataComponents.ENTITY_DATA, TypedEntityData.of(EntityType.ZOMBIE, nbtZombie.copyTag()));
-        skeletonHorse.set(DataComponents.ENTITY_DATA, TypedEntityData.of(EntityType.SKELETON, nbtSkeleton.copyTag()));
-        camel.set(DataComponents.ENTITY_DATA, TypedEntityData.of(EntityType.CAMEL, nbtCamel.copyTag()));
+        zombieHorse.set(DataComponents.ENTITY_DATA, TypedEntityData.of(EntityTypes.ZOMBIE, nbtZombie.copyTag()));
+        skeletonHorse.set(DataComponents.ENTITY_DATA, TypedEntityData.of(EntityTypes.SKELETON, nbtSkeleton.copyTag()));
+        camel.set(DataComponents.ENTITY_DATA, TypedEntityData.of(EntityTypes.CAMEL, nbtCamel.copyTag()));
         //?}
         itemSpawner.addItem(zombieHorse, 10);
         itemSpawner.addItem(skeletonHorse, 10);
@@ -285,50 +284,62 @@ public class SecretLife extends Season {
     }
 
     @Override
-    public void onPlayerDamage(ServerPlayer player, DamageSource source, float amount, CallbackInfo ci) {
-        super.onPlayerDamage(player, source, amount, ci);
+    public void onPlayerDamage(ServerPlayer player, DamageSource source, float amount) {
+        super.onPlayerDamage(player, source, amount);
         if (player.hasEffect(MobEffects.HEALTH_BOOST)) {
             player.removeEffect(MobEffects.HEALTH_BOOST);
         }
-        TaskScheduler.scheduleTask(1, () -> syncPlayerHealth(player));
+        PlayerReference ref = PlayerReference.of(player);
+        TaskScheduler.scheduleTask(1, () -> syncPlayerHealth(ref.get()));
     }
 
     @Override
     public void onPlayerDeath(ServerPlayer player, DamageSource source) {
         super.onPlayerDeath(player, source);
-        setPlayerHealth(player, MAX_HEALTH);
+        setPlayerHealth(player, MAX_HEALTH.get());
     }
 
     @Override
     public void onPlayerJoin(ServerPlayer player) {
         super.onPlayerJoin(player);
 
-        if (TaskManager.tasksChosen && !TaskManager.tasksChosenFor.contains(player.getUUID())) {
-            TaskScheduler.scheduleTask(Time.seconds(5), () -> TaskManager.chooseTasks(List.of(player), null));
+        if (((IPlayer) player).ls$isDead()) return;
+        UUID uuid = SubInManager.getOrSub(player);
+        if (TaskManager.tasksChosen && !TaskManager.tasksChosenFor.contains(uuid)) {
+            PlayerReference ref = PlayerReference.of(player);
+            TaskScheduler.scheduleTask(Time.seconds(5), () -> {
+                ServerPlayer playerNew = ref.get();
+                if (playerNew != null) TaskManager.chooseTasks(List.of(playerNew), null);
+            });
         }
     }
 
     @Override
     public void assignDefaultLives(ServerPlayer player) {
-        setPlayerHealth(player, MAX_HEALTH);
-        player.setHealth((float) MAX_HEALTH);
+        setPlayerHealth(player, MAX_HEALTH.get());
+        player.setHealth((float) (double) MAX_HEALTH.get());
         super.assignDefaultLives(player);
     }
 
     @Override
-    public void onPlayerFinishJoining(ServerPlayer player) {
-        TaskManager.checkSecretLifePositions();
-        super.onPlayerFinishJoining(player);
+    public void onPlayerFinishJoining(ServerPlayer player, boolean showMessages) {
+        SecretKeeper.checkSecretLifePositions();
+        super.onPlayerFinishJoining(player, showMessages);
     }
 
     @Override
     public boolean sessionStart() {
-        if (TaskManager.checkSecretLifePositions()) {
+        TaskManager.infectedPlayers.clear();
+        TaskScheduler.scheduleTask(200, () -> {
+            PlayerUtils.broadcastMessageToAdmins(ModifiableText.SECRETLIFE_SESSION_START_INFO.get(ActionText.hereTextOpenURL("https://mat0u5.github.io/LifeSeries-docs/seasons/secret-life.html#task-selection")));
+        });
+        if (SecretKeeper.checkSecretLifePositions()) {
             super.sessionStart();
             SecretLifeCommands.playersGiven.clear();
             TaskManager.tasksChosen = false;
             TaskManager.tasksChosenFor.clear();
             TaskManager.submittedOrFailed.clear();
+            TaskManager.taskGuesses.clear();
             TaskScheduler.scheduleTask(1, this::heartsTranscript);
             return true;
         }
@@ -338,7 +349,13 @@ public class SecretLife extends Season {
     @Override
     public void addSessionActions() {
         super.addSessionActions();
-        currentSession.addSessionAction(TaskManager.getActionChooseTasks());
+        currentSession.addSessionAction(new SessionAction(Time.minutes(TaskManager.ASSIGN_TASKS_MINUTE.get()), ModifiableText.SESSION_ACTION_TASKS.getString()) {
+            @Override
+            public void trigger() {
+                TaskManager.chooseTasks(livesManager.getAlivePlayers(), null);
+                TaskManager.tasksChosen = true;
+            }
+        });
         currentSession.addSessionActionIfTime(taskWarningAction);
         currentSession.addSessionActionIfTime(taskWarningAction2);
     }
@@ -349,16 +366,19 @@ public class SecretLife extends Season {
         super.sessionEnd();
         List<String> playersWithTaskBooks = new ArrayList<>();
         for (ServerPlayer player : livesManager.getNonRedPlayers()) {
-            if (player.ls$isDead()) continue;
-            if (TaskManager.submittedOrFailed.contains(player.getUUID())) continue;
-            if (TaskManager.CONSTANT_TASKS) continue;
+            UUID uuid = SubInManager.getOrSub(player);
+            if (((IPlayer) player).ls$isDead()) continue;
+            if (TaskManager.submittedOrFailed.contains(uuid)) continue;
+            if (TaskManager.infectedPlayers.contains(uuid)) continue;
+            if (TaskManager.CONSTANT_TASKS.get()) continue;
             playersWithTaskBooks.add(player.getScoreboardName());
         }
         if (!playersWithTaskBooks.isEmpty()) {
             boolean isOne = playersWithTaskBooks.size() == 1;
             String playerNames = String.join(", ", playersWithTaskBooks);
-            PlayerUtils.broadcastMessageToAdmins(TextUtils.formatLoosely("§4{}§c still {} not submitted / failed a task this session.", playerNames, (isOne?"has":"have")));
+            PlayerUtils.broadcastMessageToAdmins(ModifiableText.SECRETLIFE_TASK_NOT_SUBMITTED.get(playerNames, (isOne?"has":"have")));
         }
+        TaskManager.infectedPlayers.clear();
     }
 
     public void heartsTranscript() {
@@ -370,13 +390,33 @@ public class SecretLife extends Season {
     @Override
     public void onPlayerKilledByPlayer(ServerPlayer victim, ServerPlayer killer) {
         super.onPlayerKilledByPlayer(victim, killer);
-        if (killer.ls$isOnLastLife(false)) {
-            double amountGained = Math.min(Math.max(MAX_KILL_HEALTH, MAX_HEALTH) - getPlayerHealth(killer), 20);
-            if (amountGained > 0) {
-                addPlayerHealth(killer, amountGained);
-                double roundedHearts = Math.ceil(amountGained) / 2.0;
-                String text = TextUtils.pluralize(TextUtils.formatString("+{} Heart", roundedHearts), roundedHearts);
-                PlayerUtils.sendTitle(killer, Component.literal(text).withStyle(ChatFormatting.RED), 0, 40, 20);
+        checkKillHeartGain(killer, victim);
+    }
+
+    @Override
+    public void onClaimKill(ServerPlayer killer, ServerPlayer victim) {
+        super.onClaimKill(killer, victim);
+        checkKillHeartGain(killer, victim);
+    }
+
+    public void checkKillHeartGain(ServerPlayer player, ServerPlayer victim) {
+        if (TaskManager.infectedPlayers.contains(SubInManager.getOrSub(player))) {
+            TaskManager.infectedPlayers.add(SubInManager.getOrSub(victim));
+        }
+        if (!((IPlayer) player).ls$isOnLastLife(false)) return;
+        if (((IPlayer) victim).ls$isDead()) return;
+        double amountGained = Math.min(Math.max(MAX_KILL_HEALTH.get(), MAX_HEALTH.get()) - getPlayerHealth(player), 20);
+        if (amountGained > 0) {
+            addPlayerHealth(player, amountGained);
+            int roundedGained = (int) Math.ceil(amountGained);
+            double roundedHearts = Math.abs(roundedGained) / 2.0;
+            String roundedHeartsStr = String.valueOf(roundedHearts);
+            if (roundedGained % 2 == 0) roundedHeartsStr = String.valueOf((int)roundedHearts);
+            if (roundedGained >= 0) {
+                PlayerUtils.sendTitle(player, ModifiableText.SECRETLIFE_HEART_ADD_RED.get(roundedHeartsStr, TextUtils.pluralize("Heart", roundedHearts)), 0, 40, 20);
+            }
+            else {
+                PlayerUtils.sendTitle(player, ModifiableText.SECRETLIFE_HEART_REMOVE.get(roundedHeartsStr, TextUtils.pluralize("Heart", roundedHearts)), 0, 40, 20);
             }
         }
     }
@@ -385,7 +425,7 @@ public class SecretLife extends Season {
     @Override
     public void tick(MinecraftServer server) {
         super.tick(server);
-        TaskManager.tick();
+        SecretKeeper.tick();
         timer.tick();
         if (timer.isMultipleOf(Time.seconds(1))) {
             checkNaturalRegeneration();
@@ -394,36 +434,43 @@ public class SecretLife extends Season {
 
     private Map<UUID, ItemStack> giveBookOnRespawn = new HashMap<>();
     @Override
-    public void modifyEntityDrops(LivingEntity entity, DamageSource damageSource, CallbackInfo ci) {
-        super.modifyEntityDrops(entity, damageSource, ci);
+    public EventResult modifyEntityDrops(LivingEntity entity, DamageSource damageSource) {
+        EventResult original = super.modifyEntityDrops(entity, damageSource);
         if (entity instanceof ServerPlayer player) {
-            boolean dropBook = SecretLifeConfig.PLAYERS_DROP_TASK_ON_DEATH.get(seasonConfig);
-            if (dropBook || server == null) return;
-            //? if <= 1.21.9 {
-            /*boolean keepInventory = OtherUtils.getBooleanGameRule(player.ls$getServerLevel(), GameRules.RULE_KEEPINVENTORY);
-            *///?} else {
-            boolean keepInventory = OtherUtils.getBooleanGameRule(player.ls$getServerLevel(), GameRules.KEEP_INVENTORY);
-            //?}
-            if (keepInventory) return;
+            boolean dropBook = SecretLifeConfig.get().PLAYERS_DROP_TASK_ON_DEATH.get();
+            if (dropBook || server == null) return original;
+            boolean keepInventory = OtherUtils.getBooleanGameRule(((IPlayer) player).ls$getServerLevel(), GameRules.KEEP_INVENTORY);
+            if (keepInventory) return original;
             giveBookOnRespawn.put(player.getUUID(), TaskManager.getPlayersTaskBook(player));
             TaskManager.removePlayersTaskBook(player);
         }
+        return original;
     }
 
     public void removePlayerHealth(ServerPlayer player, double health) {
-        addPlayerHealth(player,-health);
+        removePlayerHealth(player, health, false);
     }
-
     public void addPlayerHealth(ServerPlayer player, double health) {
-        double currentHealth = AttributeUtils.getMaxPlayerHealth(player);
-        setPlayerHealth(player, currentHealth + health);
+        addPlayerHealth(player, health, false);
+    }
+    public void setPlayerHealth(ServerPlayer player, double health) {
+        setPlayerHealth(player, health, false);
     }
 
-    public void setPlayerHealth(ServerPlayer player, double health) {
+    public void removePlayerHealth(ServerPlayer player, double health, boolean command) {
+        addPlayerHealth(player,-health, command);
+    }
+
+    public void addPlayerHealth(ServerPlayer player, double health, boolean command) {
+        double currentHealth = AttributeUtils.MAX_HEALTH.of(player).get();
+        setPlayerHealth(player, currentHealth + health, command);
+    }
+
+    public void setPlayerHealth(ServerPlayer player, double health, boolean command) {
         if (player == null) return;
         if (health < 0.1) health = 0.1;
-        if (canChangeHealth() || (health > getPlayerHealth(player))) {
-            AttributeUtils.setMaxPlayerHealth(player, health);
+        if ((canChangeHealth() || command) || (health > getPlayerHealth(player))) {
+            AttributeUtils.MAX_HEALTH.of(player).set(health);
         }
         if (health > player.getHealth() && player.isAlive()) {
             player.setHealth((float) health);
@@ -431,7 +478,7 @@ public class SecretLife extends Season {
     }
 
     public double getPlayerHealth(ServerPlayer player) {
-        return AttributeUtils.getMaxPlayerHealth(player);
+        return AttributeUtils.MAX_HEALTH.of(player).get();
     }
 
     public double getRoundedHealth(ServerPlayer player) {
@@ -451,7 +498,7 @@ public class SecretLife extends Season {
     }
 
     public void resetPlayerHealth(ServerPlayer player) {
-        setPlayerHealth(player, MAX_HEALTH);
+        setPlayerHealth(player, MAX_HEALTH.get());
     }
 
     public void resetAllPlayerHealth() {
@@ -461,7 +508,7 @@ public class SecretLife extends Season {
     }
 
     public boolean canChangeHealth() {
-        if (!ONLY_LOSE_HEARTS_IN_SESSION) return true;
+        if (!ONLY_LOSE_HEARTS_IN_SESSION.get()) return true;
         return currentSession != null && currentSession.statusStarted();
     }
 
@@ -477,16 +524,18 @@ public class SecretLife extends Season {
     public void checkNaturalRegeneration() {
         if (server == null) return;
         boolean naturalRegeneration = false;
-        if (ONLY_LOSE_HEARTS_IN_SESSION) {
+        if (ONLY_LOSE_HEARTS_IN_SESSION.get()) {
             if (!currentSession.statusStarted()) {
                 naturalRegeneration = true;
             }
         }
         if (server.overworld() == null) return;
-        //? if <= 1.21.9 {
-        /*server.overworld().getGameRules().getRule(GameRules.RULE_NATURAL_REGENERATION).set(naturalRegeneration, server);
-         *///?} else {
-        server.overworld().getGameRules().set(GameRules.NATURAL_HEALTH_REGENERATION, naturalRegeneration, server);
-        //?}
+        OtherUtils.setBooleanGameRule(server.overworld(), GameRules.NATURAL_HEALTH_REGENERATION, naturalRegeneration);
+    }
+
+    @Override
+    public boolean isAllowedToAttack(ServerPlayer attacker, ServerPlayer victim, boolean allowSelfDefense) {
+        if (TaskManager.infectedPlayers.contains(SubInManager.getOrSub(attacker))) return true;
+        return super.isAllowedToAttack(attacker, victim, allowSelfDefense);
     }
 }

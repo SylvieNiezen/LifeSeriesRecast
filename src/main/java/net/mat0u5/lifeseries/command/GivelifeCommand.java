@@ -1,16 +1,20 @@
 package net.mat0u5.lifeseries.command;
 
 import com.mojang.brigadier.CommandDispatcher;
-import net.mat0u5.lifeseries.command.manager.Command;
+import net.mat0u5.lifeseries.LifeSeries;
+import net.mat0u5.lifeseries.command.manager.CustomCommand;
+import net.mat0u5.lifeseries.config.modifiable.ModifiableText;
 import net.mat0u5.lifeseries.seasons.season.Season;
 import net.mat0u5.lifeseries.seasons.season.Seasons;
 import net.mat0u5.lifeseries.seasons.season.doublelife.DoubleLife;
 import net.mat0u5.lifeseries.seasons.season.limitedlife.LimitedLife;
-import net.mat0u5.lifeseries.utils.other.OtherUtils;
+import net.mat0u5.lifeseries.utils.interfaces.IPlayer;
 import net.mat0u5.lifeseries.utils.other.TaskScheduler;
-import net.mat0u5.lifeseries.utils.other.TextUtils;
-import net.mat0u5.lifeseries.utils.other.Time;
 import net.mat0u5.lifeseries.utils.world.AnimationUtils;
+import net.mat0u5.matlib.utils.other.ActionText;
+import net.mat0u5.matlib.utils.other.TextUtils;
+import net.mat0u5.matlib.utils.other.Time;
+import net.mat0u5.matlib.utils.player.PlayerReference;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.network.chat.Component;
@@ -21,15 +25,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-import static net.mat0u5.lifeseries.Main.*;
+import static net.mat0u5.lifeseries.LifeSeries.*;
 
-public class GivelifeCommand extends Command {
+public class GivelifeCommand extends CustomCommand {
 
     private Map<UUID, Map<UUID, Long>> soulmateGivelifeRequests = new HashMap<>();
 
     @Override
     public boolean isAllowed() {
-        return seasonConfig.GIVELIFE_COMMAND_ENABLED.get(seasonConfig);
+        return seasonConfig.GIVELIFE_COMMAND_ENABLED.get();
     }
 
     @Override
@@ -62,46 +66,44 @@ public class GivelifeCommand extends Command {
         if (self == null) return -1;
         if (target == null) return -1;
 
-        String livesOrTime = currentSeason.getSeason() != Seasons.LIMITED_LIFE ? "lives" : "time";
-
-        if (self.ls$isDead()) {
-            source.sendFailure(TextUtils.format("You do not have any {} to give", livesOrTime));
+        if (((IPlayer) self).ls$isDead()) {
+            sendCommandFailure(source, ModifiableText.GIVELIFE_ERROR_NONE.get());
             return -1;
         }
-        boolean isRevive = target.ls$isDead();
-        if (target.ls$isWatcher()) {
-            source.sendFailure(Component.nullToEmpty("That player is a Watcher"));
+        boolean isRevive = ((IPlayer) target).ls$isDead();
+        if (((IPlayer) target).ls$isWatcher()) {
+            sendCommandFailure(source, ModifiableText.PLAYER_ERROR_WATCHER.get());
             return -1;
         }
-        if (!Season.GIVELIFE_CAN_REVIVE && isRevive) {
-            source.sendFailure(Component.nullToEmpty("That player is not alive"));
+        if (!Season.GIVELIFE_CAN_REVIVE.get() && isRevive) {
+            sendCommandFailure(source, ModifiableText.PLAYER_ERROR_DEAD.get());
             return -1;
         }
         if (target == self) {
-            source.sendFailure(TextUtils.format("You cannot give {} to yourself", livesOrTime));
+            sendCommandFailure(source, ModifiableText.GIVELIFE_ERROR_SELF.get());
             return -1;
         }
 
         int giveAmount = 1;
-        if (currentSeason.getSeason() == Seasons.LIMITED_LIFE) {
+        if (LifeSeries.isSeason(Seasons.LIMITED_LIFE)) {
             giveAmount = -LimitedLife.NEW_DEATH_NORMAL.getSeconds();
         }
 
-        Integer currentLives = self.ls$getLives();
+        Integer currentLives = ((IPlayer) self).ls$getLives();
         if (currentLives == null || currentLives <= giveAmount) {
-            source.sendFailure(TextUtils.format("You cannot give away any more {}", livesOrTime));
+            sendCommandFailure(source, ModifiableText.GIVELIFE_ERROR_NOT_ENOUGH.get());
             return -1;
         }
-        Integer targetLives = target.ls$getLives();
-        if (targetLives == null || targetLives >= currentSeason.GIVELIFE_MAX_LIVES) {
-            source.sendFailure(TextUtils.format("That player cannot receive any more {}", livesOrTime));
+        Integer targetLives = ((IPlayer) target).ls$getLives();
+        if (targetLives == null || targetLives >= currentSeason.GIVELIFE_MAX_LIVES.get()) {
+            sendCommandFailure(source, ModifiableText.GIVELIFE_ERROR_TOO_MANY.get());
             return -1;
         }
-        if (currentSeason instanceof DoubleLife doubleLife) {
+        if (currentSeason instanceof DoubleLife doubleLife && doubleLife.SOULBOUND_LIVES.get()) {
             ServerPlayer soulmate = doubleLife.getSoulmate(self);
             if (soulmate != null) {
                 if (soulmate.equals(target)) {
-                    source.sendFailure(TextUtils.format("You cannot give {} to your soulmate", livesOrTime));
+                    sendCommandFailure(source, ModifiableText.GIVELIFE_ERROR_SOULMATE.get());
                     return -1;
                 }
                 boolean success = doubleLifeGiveLife(source, self, soulmate, target);
@@ -112,10 +114,11 @@ public class GivelifeCommand extends Command {
         }
 
         Component currentPlayerName = self.getDisplayName();
-        self.ls$addLives(-giveAmount);
+        ((IPlayer) self).ls$addLives(-giveAmount);
         livesManager.addToLivesNoUpdate(target, giveAmount);
         AnimationUtils.playTotemAnimation(self);
-        TaskScheduler.scheduleTask(Time.seconds(2), () -> livesManager.receiveLifeFromOtherPlayer(currentPlayerName, target, isRevive));
+        PlayerReference ref = PlayerReference.of(target);
+        TaskScheduler.scheduleTask(Time.seconds(2), () -> livesManager.receiveLifeFromOtherPlayer(currentPlayerName, ref.get(), isRevive));
 
         if (currentSeason instanceof DoubleLife doubleLife) {
             doubleLife.syncSoulboundLives(self);
@@ -148,9 +151,8 @@ public class GivelifeCommand extends Command {
             request.put(target.getUUID(), System.currentTimeMillis());
             soulmateGivelifeRequests.put(self.getUUID(), request);
         }
-        OtherUtils.sendCommandFeedbackQuiet(source, Component.nullToEmpty("§7Your soulmate must accept your request to give a life to this player."));
-        Component message = TextUtils.format("Your soulmate wants to give a life to {}.\nClick {} to accept the request.", target, TextUtils.runCommandText(TextUtils.formatString("/givelife {}", target.getScoreboardName())));
-        soulmate.sendSystemMessage(message);
+        sendCommandFeedbackQuiet(source, ModifiableText.GIVELIFE_DOUBLELIFE_INFO.get());
+        ((IPlayer) soulmate).ls$message(ModifiableText.GIVELIFE_DOUBLELIFE_ACCEPT.get(target, ActionText.hereTextRunCommand("Click to accept", TextUtils.formatString("/givelife {}", target.getScoreboardName()))));
         return false;
     }
 }

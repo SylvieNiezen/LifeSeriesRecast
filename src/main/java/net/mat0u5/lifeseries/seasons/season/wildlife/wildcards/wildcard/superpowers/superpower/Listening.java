@@ -1,13 +1,12 @@
 package net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.superpowers.superpower;
 
-import net.mat0u5.lifeseries.network.NetworkHandlerServer;
+import net.mat0u5.lifeseries.config.modifiable.ModifiableSound;
+import net.mat0u5.lifeseries.network.LifeSeriesNetworkHandlerServer;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.superpowers.Superpowers;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.superpowers.ToggleableSuperpower;
-import net.mat0u5.lifeseries.utils.other.Time;
 import net.mat0u5.lifeseries.utils.player.PlayerUtils;
+import net.mat0u5.matlib.utils.other.Time;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 
@@ -16,6 +15,7 @@ import java.util.List;
 import java.util.UUID;
 
 public class Listening extends ToggleableSuperpower {
+    public static int COOLDOWN_MILLIS = 1000;
     public static final double MAX_RANGE = 20;
     public static List<UUID> listeningPlayers = new ArrayList<>();
     public Vec3 lookingAt = null;
@@ -28,6 +28,11 @@ public class Listening extends ToggleableSuperpower {
     @Override
     public Superpowers getSuperpower() {
         return Superpowers.LISTENING;
+    }
+
+    @Override
+    public int deactivateCooldownMillis() {
+        return COOLDOWN_MILLIS;
     }
 
     @Override
@@ -46,8 +51,8 @@ public class Listening extends ToggleableSuperpower {
         super.activate();
         ServerPlayer player = getPlayer();
         if (player == null) return;
-        player.ls$playNotifySound(SoundEvents.PUFFER_FISH_BLOW_UP, SoundSource.MASTER, 1, 1);
-        NetworkHandlerServer.sendVignette(player, -1);
+        ModifiableSound.WILDLIFE_SUPERPOWERS_LISTENING_START.play(player);
+        LifeSeriesNetworkHandlerServer.sendVignette(player, -1);
         listeningPlayers.add(player.getUUID());
         updateLooking();
     }
@@ -57,9 +62,9 @@ public class Listening extends ToggleableSuperpower {
         super.deactivate();
         ServerPlayer player = getPlayer();
         if (player == null) return;
-        NetworkHandlerServer.sendVignette(player, 0);
+        LifeSeriesNetworkHandlerServer.sendVignette(player, 0);
         listeningPlayers.remove(player.getUUID());
-        player.ls$playNotifySound(SoundEvents.PUFFER_FISH_BLOW_OUT, SoundSource.MASTER, 1, 1);
+        ModifiableSound.WILDLIFE_SUPERPOWERS_LISTENING_END.play(player);
     }
 
     public void updateLooking() {

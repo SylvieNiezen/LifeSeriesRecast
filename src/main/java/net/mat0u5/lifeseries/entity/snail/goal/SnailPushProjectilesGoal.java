@@ -6,8 +6,10 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.entity.projectile.arrow.ThrownTrident;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.NotNull;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -17,19 +19,10 @@ import java.util.Optional;
 import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.level.storage.TagValueOutput;
 //?}
-
 //? if <= 1.21.4
 //import net.minecraft.world.entity.projectile.ThrownPotion;
-//? if >= 1.21.5 && <= 1.21.9
-//import net.minecraft.world.entity.projectile.AbstractThrownPotion;
-//? if >= 1.21.11
+//? if >= 1.21.5
 import net.minecraft.world.entity.projectile.throwableitemprojectile.AbstractThrownPotion;
-
-//? if <= 1.21.9 {
-/*import net.minecraft.world.entity.projectile.ThrownTrident;
-*///?} else {
-import net.minecraft.world.entity.projectile.arrow.ThrownTrident;
-//?}
 
 @SuppressWarnings("resource")
 public final class SnailPushProjectilesGoal extends Goal {
@@ -81,11 +74,11 @@ public final class SnailPushProjectilesGoal extends Goal {
             //?}
 
             //? if <= 1.21.4 {
-            /*if (projectile instanceof ThrownPotion && Snail.ALLOW_POTION_EFFECTS) {
+            /*if (projectile instanceof ThrownPotion && Snail.ALLOW_POTION_EFFECTS.get()) {
                 continue;
             }
             *///?} else {
-            if (projectile instanceof AbstractThrownPotion && Snail.ALLOW_POTION_EFFECTS) {
+            if (projectile instanceof AbstractThrownPotion && Snail.ALLOW_POTION_EFFECTS.get()) {
                 continue;
             }
             //?}

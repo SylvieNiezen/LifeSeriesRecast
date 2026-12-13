@@ -4,12 +4,16 @@ import net.mat0u5.lifeseries.entity.snail.goal.*;
 import net.mat0u5.lifeseries.entity.snail.server.SnailPathfinding;
 import net.mat0u5.lifeseries.entity.snail.server.SnailServerData;
 import net.mat0u5.lifeseries.entity.snail.server.SnailSounds;
+import net.mat0u5.lifeseries.seasons.season.wildlife.WildLifeConfig;
+import net.mat0u5.lifeseries.utils.interfaces.IEntity;
 import net.mat0u5.lifeseries.utils.other.IdentifierHelper;
+import net.mat0u5.matlib.config.entry.ConfigRef;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.tags.TagKey;
@@ -18,9 +22,8 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.control.MoveControl;
 import net.minecraft.world.entity.ai.goal.MeleeAttackGoal;
@@ -35,29 +38,20 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
-import static net.mat0u5.lifeseries.Main.currentSession;
+import static net.mat0u5.lifeseries.LifeSeries.currentSession;
 
-//? if <= 1.21.9 {
-/*import net.minecraft.resources.ResourceLocation;
- *///?} else {
-import net.minecraft.resources.Identifier;
-//?}
+//? if <= 1.20
+//import net.minecraft.world.entity.LivingEntity;
 
 public class Snail extends Monster {
-    //? if <= 1.21.9 {
-    /*public static final ResourceLocation DEFAULT_TEXTURE = IdentifierHelper.mod("textures/entity/snail/default.png");
-    public static final ResourceLocation TRIVIA_TEXTURE = IdentifierHelper.mod("textures/entity/snail/trivia.png");
-    public static final ResourceLocation ZOMBIE_TEXTURE = IdentifierHelper.mod("textures/entity/snail/zombie.png");
-    public static final ResourceLocation ID = IdentifierHelper.mod("snail");
-    *///?} else {
-    public static final Identifier DEFAULT_TEXTURE = IdentifierHelper.mod("textures/entity/snail/default.png");
-    public static final Identifier TRIVIA_TEXTURE = IdentifierHelper.mod("textures/entity/snail/trivia.png");
-    public static final Identifier ZOMBIE_TEXTURE = IdentifierHelper.mod("textures/entity/snail/zombie.png");
-    public static final Identifier ID = IdentifierHelper.mod("snail");
-    //?}
-    public static double GLOBAL_SPEED_MULTIPLIER = 1;
-    public static boolean SHOULD_DROWN_PLAYER = true;
-    public static boolean ALLOW_POTION_EFFECTS = false;
+    public static final Identifier DEFAULT_TEXTURE = IdentifierHelper.lifeseries("textures/entity/snail/default.png");
+    public static final Identifier TRIVIA_TEXTURE = IdentifierHelper.lifeseries("textures/entity/snail/trivia.png");
+    public static final Identifier ZOMBIE_TEXTURE = IdentifierHelper.lifeseries("textures/entity/snail/zombie.png");
+    public static final Identifier ID = IdentifierHelper.lifeseries("snail");
+    public static final ConfigRef<Double> GLOBAL_SPEED_MULTIPLIER = ConfigRef.of(() -> WildLifeConfig.get().WILDCARD_SNAILS_SPEED_MULTIPLIER);
+    public static final ConfigRef<Boolean> SHOULD_DROWN_PLAYER = ConfigRef.of(() -> WildLifeConfig.get().WILDCARD_SNAILS_DROWN_PLAYERS);
+    public static final ConfigRef<Boolean> ALLOW_POTION_EFFECTS = ConfigRef.of(() -> WildLifeConfig.get().WILDCARD_SNAILS_EFFECTS);
+    public static final ConfigRef<Boolean> KILL_ANY_PLAYER = ConfigRef.of(() -> WildLifeConfig.get().WILDCARD_SNAILS_KILL_ANY_PLAYER);
 
     private static final EntityDataAccessor<Boolean> attacking = SynchedEntityData.defineId(Snail.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> flying = SynchedEntityData.defineId(Snail.class, EntityDataSerializers.BOOLEAN);
@@ -84,11 +78,20 @@ public class Snail extends Monster {
 
     public Snail(EntityType<? extends Monster> entityType, Level level) {
         super(entityType, level);
-        setInvulnerable(true);
+        //? if <= 26.2 {
+        //this.setInvulnerable(true);
+        //?} else {
+        this.setPermanentlyInvulnerable(true);
+        //?}
         setPersistenceRequired();
         //? if <= 1.20.3 {
-        /*this.setMaxUpStep(1.2F);
-        *///?}
+        //this.setMaxUpStep(1.2F);
+        //?}
+        if (!level.isClientSide()) {
+            this.setSnailFlying(true);
+            this.pathfinding.updateNavigation();
+            this.pathfinding.updateMoveControl();
+        }
     }
 
     @Override
@@ -177,14 +180,35 @@ public class Snail extends Monster {
     }
 
     public boolean isInLavaLocal = false;
+
     @Override
+    public boolean isPushedByFluid() {
+        return false;
+    }
+
+    //? if <= 1.21.11 {
+    /*@Override
     public boolean updateFluidHeightAndDoFluidPushing(TagKey<Fluid> tag, double speed) {
+        boolean returnValue = super.updateFluidHeightAndDoFluidPushing(tag, speed);
         if (FluidTags.LAVA != tag) {
-            return false;
+            isInLavaLocal = false;
+            return returnValue;
         }
+    *///?} else {
+    public boolean updateFluidInteraction() {
+        boolean returnValue = super.updateFluidInteraction();
+        TagKey<Fluid> tag = FluidTags.LAVA;
+        if (this instanceof IEntity accessor) {
+            if (!accessor.ls$getEntityFluidInteraction().isInFluid(tag)) {
+                isInLavaLocal = false;
+                return returnValue;
+            }
+        }
+    //?}
 
         if (this.touchingUnloadedChunk()) {
-            return false;
+            isInLavaLocal = false;
+            return returnValue;
         }
         AABB box = this.getBoundingBox().deflate(0.001);
         int i = Mth.floor(box.minX);
@@ -212,7 +236,7 @@ public class Snail extends Monster {
         }
 
         isInLavaLocal = d > 0.0;
-        return false;
+        return returnValue;
     }
 
     @Override
@@ -261,7 +285,7 @@ public class Snail extends Monster {
 
     @Override
     public boolean addEffect(MobEffectInstance effect, @Nullable Entity source) {
-        if (ALLOW_POTION_EFFECTS) {
+        if (ALLOW_POTION_EFFECTS.get()) {
             return super.addEffect(effect, source);
         }
         return false;

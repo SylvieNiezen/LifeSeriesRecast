@@ -1,8 +1,8 @@
 package net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.superpowers;
 
-import net.mat0u5.lifeseries.network.NetworkHandlerServer;
+import net.mat0u5.lifeseries.network.packets.simple.SimplePackets;
+import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.superpowers.superpower.Mimicry;
 import net.mat0u5.lifeseries.seasons.session.SessionTranscript;
-import net.mat0u5.lifeseries.utils.enums.PacketNames;
 import net.mat0u5.lifeseries.utils.player.PlayerUtils;
 import net.mat0u5.lifeseries.utils.world.DatapackIntegration;
 import net.minecraft.server.level.ServerPlayer;
@@ -12,7 +12,18 @@ import java.util.List;
 import java.util.UUID;
 
 public abstract class Superpower {
+
+    public enum KeyPressResult {
+        MISSING,
+        DEAD,
+        COOLDOWN,
+        ACTIVATED,
+        DEACTIVATED,
+        STOLEN
+    }
+
     public boolean active = false;
+    public long stolenUntil = 0;
     public long cooldown = 0;
     private final UUID playerUUID;
     public Superpower(ServerPlayer player) {
@@ -26,19 +37,20 @@ public abstract class Superpower {
     }
 
     public abstract Superpowers getSuperpower();
-
-    public int getCooldownMillis() {
-        return 1000;
-    }
+    public abstract int getCooldownMillis();
 
     public void tick() {}
 
-    public void onKeyPressed() {
+    public KeyPressResult onKeyPressed() {
+        if (Mimicry.DISABLE_OTHER_POWER.get() && System.currentTimeMillis() < stolenUntil) {
+            return KeyPressResult.STOLEN;
+        }
         if (System.currentTimeMillis() < cooldown) {
             sendCooldownPacket();
-            return;
+            return KeyPressResult.COOLDOWN;
         }
         activate();
+        return KeyPressResult.ACTIVATED;
     }
 
     public void activate() {
@@ -53,7 +65,7 @@ public abstract class Superpower {
 
     public void turnOff() {
         deactivate();
-        NetworkHandlerServer.sendLongPacket(getPlayer(), PacketNames.SUPERPOWER_COOLDOWN, 0);
+        SimplePackets.SUPERPOWER_COOLDOWN.sendToClient(0L, getPlayer());
     }
 
     public void cooldown(int millis) {
@@ -61,7 +73,10 @@ public abstract class Superpower {
     }
 
     public void sendCooldownPacket() {
-        NetworkHandlerServer.sendLongPacket(getPlayer(), PacketNames.SUPERPOWER_COOLDOWN, cooldown);
+        SimplePackets.SUPERPOWER_COOLDOWN.sendToClient(cooldown, getPlayer());
+    }
+    public void sendShowCooldownPacket() {
+        SimplePackets.SUPERPOWER_SHOW_COOLDOWN.sendToClient(getPlayer());
     }
 
     public void triggerActivated() {

@@ -1,50 +1,32 @@
 {
 	"schemaVersion": 1,
-	"id": "lifeseries",
-	"version": "${version}+${minecraftVersion}",
-	"name": "Life Series",
-	"description": "A one-to-one recreation of Grian's Life Series in fabric.",
-	"authors": [
-		"Mat0u5"
-	],
+	"id": "${id}",
+	"name": "${name}",
+	"version": "${version}",
+	"authors": ["${authors}"],
+	"contributors": ["${contributors}"],
 	"contact": {
-		"homepage": "https://fabricmc.net/",
-		"sources": "https://github.com/Mat0u5/LifeSeries"
+		"sources": "${sources_url}",
+		"issues": "${issues_url}",
+		"homepage": "${homepage_url}"
 	},
-	"license": "MIT",
-	"icon": "assets/icon.png",
+	"description": "${description}",
+	"icon": "icon.png",
+	"license": "${license}",
 	"environment": "*",
+	"accessWidener": "aw/${sc_version}.accesswidener",
 	"entrypoints": {
-		"main": [
-			"net.mat0u5.lifeseries.Main"
-		],
-		"client": [
-			"net.mat0u5.lifeseries.MainClient"
-		],
 		"voicechat": [
-          "net.mat0u5.lifeseries.compatibilities.voicechat.VoicechatMain"
+			"net.mat0u5.lifeseries.compatibilities.voicechat.VoicechatMain"
 		]
 	},
 	"mixins": [
-		"lifeseries.mixins.json",
+		"${id}.mixins.json",
 		{
-			"config": "lifeseries.client.mixins.json",
+			"config": "${id}.mixins.client.json",
 			"environment": "client"
 		}
 	],
-	"depends": {
-		"fabricloader": ">=0.14.21",
-		"minecraft": "${targetVersion}",
-		"java": ">=${javaVersion}",
-		"fabric-api": "${fabricApiVersion}"
-	},
-	"breaks": {
-		"pastlife": "*"
-	},
-	"custom": {
-		"loom:injected_interfaces": {
-			"net/minecraft/class_3222": ["net/mat0u5/lifeseries/utils/interfaces/IServerPlayer"],
-			"net/minecraft/server/level/ServerPlayer": ["net/mat0u5/lifeseries/utils/interfaces/IServerPlayer"]
-		}
-	}
+	"depends": {},
+	"breaks": {}
 }

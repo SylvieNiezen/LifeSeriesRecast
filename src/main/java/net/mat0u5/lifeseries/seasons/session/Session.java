@@ -1,19 +1,20 @@
 package net.mat0u5.lifeseries.seasons.session;
 
-import net.mat0u5.lifeseries.Main;
+import net.mat0u5.lifeseries.LifeSeries;
+import net.mat0u5.lifeseries.config.modifiable.ModifiableText;
 import net.mat0u5.lifeseries.events.Events;
 import net.mat0u5.lifeseries.mixin.MobEffectInstanceAccessor;
-import net.mat0u5.lifeseries.network.NetworkHandlerServer;
+import net.mat0u5.lifeseries.network.LifeSeriesNetworkHandlerServer;
+import net.mat0u5.lifeseries.network.packets.simple.SimplePackets;
 import net.mat0u5.lifeseries.seasons.season.limitedlife.LimitedLife;
-import net.mat0u5.lifeseries.utils.enums.PacketNames;
 import net.mat0u5.lifeseries.utils.enums.SessionTimerStates;
+import net.mat0u5.lifeseries.utils.interfaces.IPlayer;
 import net.mat0u5.lifeseries.utils.other.OtherUtils;
 import net.mat0u5.lifeseries.utils.other.TaskScheduler;
-import net.mat0u5.lifeseries.utils.other.TextUtils;
-import net.mat0u5.lifeseries.utils.other.Time;
 import net.mat0u5.lifeseries.utils.player.PlayerUtils;
 import net.mat0u5.lifeseries.utils.world.DatapackIntegration;
-import net.minecraft.ChatFormatting;
+import net.mat0u5.matlib.config.entry.ConfigRef;
+import net.mat0u5.matlib.utils.other.Time;
 import net.minecraft.core.Holder;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
@@ -22,9 +23,10 @@ import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.level.border.WorldBorder;
 import net.minecraft.world.phys.Vec3;
+
 import java.util.*;
-import static net.mat0u5.lifeseries.Main.blacklist;
-import static net.mat0u5.lifeseries.Main.currentSeason;
+
+import static net.mat0u5.lifeseries.LifeSeries.*;
 
 public class Session {
     public Map<UUID, Integer> playerNaturalDeathLog = new HashMap<>();
@@ -33,59 +35,68 @@ public class Session {
     public static final int NATURAL_DEATH_LOG_MAX = 2400;
     public static final Time DISPLAY_TIMER_INTERVAL = Time.ticks(5);
     public static final Time TAB_LIST_INTERVAL = Time.ticks(20);
-    public static boolean TICK_FREEZE_NOT_IN_SESSION = false;
-    public static boolean WORLDBORDER_OUTSIDE_TELEPORT = true;
-    public static boolean SESSION_START_COUNTDOWN = false;
+    public static final ConfigRef<Boolean> TICK_FREEZE_NOT_IN_SESSION = ConfigRef.of(() -> LifeSeries.seasonConfig.TICK_FREEZE_NOT_IN_SESSION);
+    public static final ConfigRef<Boolean> WORLDBORDER_OUTSIDE_TELEPORT = ConfigRef.of(() -> LifeSeries.seasonConfig.WORLDBORDER_OUTSIDE_TELEPORT);
+    public static final ConfigRef<Boolean> SESSION_START_COUNTDOWN = ConfigRef.of(() -> LifeSeries.seasonConfig.SESSION_START_COUNTDOWN);
 
     private Time timer = Time.zero();
     private Time sessionLength = Time.nullTime();
     private Time passedTime = Time.zero();
     private Time fullPassedTime = Time.zero();
     public List<Time[]> sessionPauses = new ArrayList<>();
+    private boolean finale = false;
 
     private SessionStatus status = SessionStatus.NOT_STARTED;
     private int sessionStartInProgress = 0;
 
-    SessionAction endWarning1 = new SessionAction(Time.minutes(-5)) {
+    SessionAction endWarning1 = new SessionAction.Invisible(Time.minutes(-5), "Session end 5 minute warning") {
         @Override
         public void trigger() {
-            PlayerUtils.broadcastMessage(Component.literal("Session ends in 5 minutes!").withStyle(ChatFormatting.GOLD));
+            PlayerUtils.broadcastMessage(ModifiableText.SESSION_WARNING_5MIN.get());
         }
     };
-    SessionAction endWarning2 = new SessionAction(Time.minutes(-30)) {
+    SessionAction endWarning2 = new SessionAction.Invisible(Time.minutes(-30), "Session end 30 minute warning") {
         @Override
         public void trigger() {
-            PlayerUtils.broadcastMessage(Component.literal("Session ends in 30 minutes!").withStyle(ChatFormatting.GOLD));
+            PlayerUtils.broadcastMessage(ModifiableText.SESSION_WARNING_30MIN.get());
         }
     };
-    SessionAction actionInfoAction = new SessionAction(Time.seconds(7)) {
+    SessionAction actionInfoAction = new SessionAction.Invisible(Time.seconds(7), "Show session actions") {
         @Override
         public void trigger() {
             showActionInfo();
         }
     };
 
+    public boolean sessionStartFinale() {
+        updateSessionLength();
+        finale = true;
+        setSessionLength(Time.infinite());
+        return sessionStart();
+    }
+
     public boolean sessionStart() {
         if (!canStartSession()) return false;
         clearSessionActions();
         if (!currentSeason.sessionStart()) return false;
         if (sessionStartInProgress > 0) return false;
-        if (!SESSION_START_COUNTDOWN) {
+        if (!SESSION_START_COUNTDOWN.get()) {
             startSession();
         }
         else {
             sessionStartInProgress = 150;
-            PlayerUtils.sendTitleToPlayers(PlayerUtils.getAllPlayers(), Component.literal("§a3"), 15, 35, 15);
+            PlayerUtils.sendTitleToPlayers(PlayerUtils.getAllPlayers(), ModifiableText.COUNTDOWN_COLOR_3.get(), 15, 35, 15);
             TaskScheduler.schedulePriorityTask(50, () -> {
-                PlayerUtils.sendTitleToPlayers(PlayerUtils.getAllPlayers(), Component.literal("§e2"), 15, 35, 15);
+                PlayerUtils.sendTitleToPlayers(PlayerUtils.getAllPlayers(), ModifiableText.COUNTDOWN_COLOR_2.get(), 15, 35, 15);
             });
             TaskScheduler.schedulePriorityTask(100, () -> {
-                PlayerUtils.sendTitleToPlayers(PlayerUtils.getAllPlayers(), Component.literal("§c1"), 15, 35, 15);
+                PlayerUtils.sendTitleToPlayers(PlayerUtils.getAllPlayers(), ModifiableText.COUNTDOWN_COLOR_1.get(), 15, 35, 15);
             });
             TaskScheduler.schedulePriorityTask(150, () -> {
-                PlayerUtils.sendTitleToPlayers(PlayerUtils.getAllPlayers(), Component.literal("§aThe timer has begun!"), 15, 35, 15);
+                PlayerUtils.sendTitleToPlayers(PlayerUtils.getAllPlayers(), ModifiableText.SESSION_START_TITLE.get(), 15, 35, 15);
                 startSession();
             });
+            checkTickFreeze();
         }
         return true;
     }
@@ -94,11 +105,14 @@ public class Session {
         changeStatus(SessionStatus.STARTED);
         passedTime = Time.zero();
         fullPassedTime = Time.zero();
+        updateSessionLength();
         DatapackIntegration.setSessionTimePassed(getPassedTime());
-        Component line1 = TextUtils.formatLoosely("§6Session started! §7[{}]", sessionLength.formatLong());
-        Component line2 = Component.literal("§f/session timer showDisplay§7 - toggles a session timer on your screen.");
-        PlayerUtils.broadcastMessage(line1);
-        PlayerUtils.broadcastMessage(line2);
+        if (!sessionLength.isInfinite()) {
+            PlayerUtils.broadcastMessage(ModifiableText.SESSION_STARTED.get(sessionLength.formatLong()));
+        }
+        else {
+            PlayerUtils.broadcastMessage(ModifiableText.SESSION_STARTED_INFINITE.get());
+        }
 
         addSessionActionIfTime(endWarning1);
         addSessionActionIfTime(endWarning2);
@@ -106,6 +120,11 @@ public class Session {
 
         SessionTranscript.sessionStart();
         SessionTranscript.logPlayers();
+    }
+
+    public void resetPassedTime() {
+        passedTime = Time.zero();
+        fullPassedTime = Time.zero();
     }
 
     public void clearSessionActions() {
@@ -129,7 +148,7 @@ public class Session {
         SessionTranscript.sessionEnd();
         if (status != SessionStatus.FINISHED && status != SessionStatus.NOT_STARTED) {
             SessionTranscript.onSessionEnd();
-            PlayerUtils.broadcastMessage(Component.literal("The session has ended!").withStyle(ChatFormatting.GOLD));
+            PlayerUtils.broadcastMessage(ModifiableText.SESSION_ENDED.get());
         }
         changeStatus(SessionStatus.FINISHED);
         passedTime = Time.zero();
@@ -137,18 +156,22 @@ public class Session {
         DatapackIntegration.setSessionTimePassed(getPassedTime());
         currentSeason.sessionEnd();
         discardQueuedPauses();
+        if (isFinale()) {
+            this.finale = false;
+            loadSessionLength();
+        }
     }
 
     public void sessionPause() {
         if (statusPaused()) {
-            PlayerUtils.broadcastMessage(Component.literal("Session unpaused!").withStyle(ChatFormatting.GOLD));
+            PlayerUtils.broadcastMessage(ModifiableText.SESSION_UNPAUSING.get());
             changeStatus(SessionStatus.STARTED);
             if (isInQueuedPause()) {
                 discardCurrentQueuedPause();
             }
         }
         else {
-            PlayerUtils.broadcastMessage(Component.literal("Session paused!").withStyle(ChatFormatting.GOLD));
+            PlayerUtils.broadcastMessage(ModifiableText.SESSION_PAUSED.get());
             changeStatus(SessionStatus.PAUSED);
         }
     }
@@ -166,18 +189,42 @@ public class Session {
 
     public void setSessionLength(Time time) {
         sessionLength = time;
-        Main.getMainConfig().setProperty("session_length", String.valueOf(sessionLength.getTicks()));
-        DatapackIntegration.setSessionLength(time);
+        updateSessionLength();
+    }
+
+    public boolean isInfiniteSession() {
+        return sessionLength.isInfinite();
+    }
+    public boolean isFinale() {
+        return finale;
     }
 
     public void addSessionLength(Time time) {
         sessionLength.add(time);
-        Main.getMainConfig().setProperty("session_length", String.valueOf(sessionLength.getTicks()));
-        DatapackIntegration.setSessionLength(time);
+        updateSessionLength();
     }
 
+    public void loadSessionLength() {
+        String configLength = LifeSeries.getMainConfig().getOrCreateProperty("session_length", String.valueOf(Time.hours(2).getTicks()));
+        if (configLength.equalsIgnoreCase("infinite")) {
+            currentSession.setSessionLength(Time.infinite());
+            return;
+        }
+        try {
+            currentSession.setSessionLength(Time.ticks(Integer.parseInt(configLength)));
+        }catch (Exception e) {}
+    }
+
+    public void updateSessionLength() {
+        if (!isFinale()) {
+            LifeSeries.getMainConfig().setProperty("session_length", isInfiniteSession() ? "infinite" : String.valueOf(sessionLength.getTicks()));
+        }
+        DatapackIntegration.setSessionLength(sessionLength);
+    }
+
+
     public void removeSessionLength(Time time) {
-        addSessionLength(time.multiply(-1));
+        addSessionLength(time.copy().multiply(-1));
     }
 
     public String getRemainingTimeStr() {
@@ -198,12 +245,12 @@ public class Session {
     }
 
     public double progress() {
-        if (!validTime()) return 0;
+        if (!validTime() || sessionLength.isInfinite()) return 0;
         return (double) passedTime.getMillis() / (double) sessionLength.getMillis();
     }
 
     public double progress(Time offset) {
-        if (!validTime()) return 0;
+        if (!validTime() || sessionLength.isInfinite()) return 0;
         return ((double) passedTime.getMillis() - offset.getMillis()) / ((double) sessionLength.getMillis() - offset.getMillis());
     }
 
@@ -237,7 +284,7 @@ public class Session {
             Time startPause = pauseEntry[0];
             Time pauseLength = pauseEntry[1];
             Time endPause = startPause.copy().add(pauseLength);
-            if (fullPassedTime.isLarger(startPause) && fullPassedTime.isSmaller(endPause)) {
+            if (fullPassedTime.isLargerThan(startPause) && fullPassedTime.isSmallerThan(endPause)) {
                 return true;
             }
         }
@@ -249,7 +296,7 @@ public class Session {
             Time startPause = pauseEntry[0];
             Time pauseLength = pauseEntry[1];
             Time endPause = startPause.copy().add(pauseLength);
-            return fullPassedTime.isLarger(startPause) && fullPassedTime.isSmaller(endPause);
+            return fullPassedTime.isLargerThan(startPause) && fullPassedTime.isSmallerThan(endPause);
         });
     }
 
@@ -258,7 +305,7 @@ public class Session {
             Time startPause = pauseEntry[0];
             Time pauseLength = pauseEntry[1];
             Time endPause = startPause.copy().add(pauseLength);
-            return fullPassedTime.isLarger(endPause);
+            return fullPassedTime.isLargerThan(endPause);
         });
     }
 
@@ -274,8 +321,8 @@ public class Session {
 
         if (statusPaused()) {
             //? if < 1.20.3 {
-            /*float tickRate = 20;
-             *///?} else {
+            //float tickRate = 20;
+             //?} else {
             float tickRate = server.tickRateManager().tickrate();
             //?}
             if (tickRate == 20) {
@@ -296,11 +343,11 @@ public class Session {
         if (timer.isMultipleOf(DISPLAY_TIMER_INTERVAL)) {
             displayTimers(server);
             for (ServerPlayer player : PlayerUtils.getAllPlayers()) {
-                NetworkHandlerServer.sendStringPacket(player, PacketNames.SESSION_STATUS, status.getName());
+                SimplePackets.SESSION_STATUS.sendToClient(status.getName(), player);
             }
             //? if <= 1.20.3 {
-            /*for (MobEffect effect : blacklist.getBannedEffects()) {
-             *///?} else {
+            //for (MobEffect effect : blacklist.getBannedEffects()) {
+             //?} else {
             for (Holder<MobEffect> effect : blacklist.getBannedEffects()) {
                 //?}
                 for (ServerPlayer player : PlayerUtils.getAllPlayers()) {
@@ -314,8 +361,8 @@ public class Session {
                 }
             }
             //? if <= 1.20.3 {
-            /*for (MobEffect effect : blacklist.getClampedEffects()) {
-             *///?} else {
+            //for (MobEffect effect : blacklist.getClampedEffects()) {
+             //?} else {
             for (Holder<MobEffect> effect : blacklist.getClampedEffects()) {
                 //?}
                 for (ServerPlayer player : PlayerUtils.getAllPlayers()) {
@@ -363,8 +410,8 @@ public class Session {
 
     public void tickSessionOn(MinecraftServer server) {
         //? if < 1.20.3 {
-        /*float tickRate = 20;
-        *///?} else {
+        //float tickRate = 20;
+        //?} else {
         float tickRate = server.tickRateManager().tickrate();
         //?}
         if (tickRate == 20) {
@@ -376,7 +423,7 @@ public class Session {
         fullPassedTime = passedTime.copy();
         DatapackIntegration.setSessionTimePassed(getPassedTime());
 
-        if (passedTime.isLarger(sessionLength)) {
+        if (passedTime.isLargerThan(sessionLength)) {
             sessionEnd();
         }
 
@@ -395,8 +442,8 @@ public class Session {
 
     private Map<UUID, Vec3> lastNonBorderPositions = new HashMap<>();
     public void checkPlayerPosition(ServerPlayer player) {
-        if (!WORLDBORDER_OUTSIDE_TELEPORT) return;
-        WorldBorder border = player.ls$getServerLevel().getWorldBorder();
+        if (!WORLDBORDER_OUTSIDE_TELEPORT.get()) return;
+        WorldBorder border = ((IPlayer) player).ls$getServerLevel().getWorldBorder();
         double playerSize = player.getBoundingBox().getXsize()/2;
         double minX = Math.floor(border.getMinX()) + playerSize;
         double maxX = Math.ceil(border.getMaxX()) - playerSize;
@@ -436,18 +483,23 @@ public class Session {
             return;
         }
 
-        String message = "";
+        Component message = Component.empty();
         if (statusNotStarted()) {
-            message = "Session has not started";
+            message = ModifiableText.SESSION_TIMER_DISPLAY_NOTSTARTED.get();
         }
         else if (statusStarted()) {
-            message = getRemainingTimeStr();
+            if (!sessionLength.isInfinite()) {
+                message = ModifiableText.SESSION_TIMER_DISPLAY.get(getRemainingTimeStr());
+            }
+            else {
+                message = ModifiableText.SESSION_TIMER_DISPLAY_STARTED.get();
+            }
         }
         else if (statusPaused()) {
-            message = "Session has been paused";
+            message = ModifiableText.SESSION_TIMER_DISPLAY_PAUSE.get();
         }
         else if (statusFinished()) {
-            message = "Session has ended";
+            message = ModifiableText.SESSION_TIMER_DISPLAY_END.get();
         }
 
         for (ServerPlayer player : PlayerUtils.getAllPlayers()) {
@@ -461,21 +513,22 @@ public class Session {
                     continue;
                 }
 
-                if (!NetworkHandlerServer.wasHandshakeSuccessful(player)) {
-                    player.displayClientMessage(Component.literal(message).withStyle(ChatFormatting.GRAY), true);
+                if (!LifeSeriesNetworkHandlerServer.wasHandshakeSuccessful(player)) {
+                    ((IPlayer) player).ls$message(message, true);
                 }
             }
-            if (NetworkHandlerServer.wasHandshakeSuccessful(player)) {
+            if (LifeSeriesNetworkHandlerServer.wasHandshakeSuccessful(player)) {
                 long timestamp = SessionTimerStates.OFF.getValue();
                 if (statusNotStarted()) timestamp = SessionTimerStates.NOT_STARTED.getValue();
                 else if (statusPaused()) timestamp = SessionTimerStates.PAUSED.getValue();
                 else if (statusFinished()) timestamp = SessionTimerStates.ENDED.getValue();
+                else if (isInfiniteSession()) timestamp = SessionTimerStates.INFINITE.getValue();
                 else if (sessionLength.isPresent()) {
                     Time remainingTime = getRemainingTime();
                     timestamp = Time.now().add(remainingTime).getMillis();
                 }
                 if (timestamp != SessionTimerStates.OFF.getValue()) {
-                    NetworkHandlerServer.sendLongPacket(player, PacketNames.SESSION_TIMER, timestamp);
+                    SimplePackets.SESSION_TIMER.sendToClient(timestamp, player);
                 }
             }
         }
@@ -487,18 +540,14 @@ public class Session {
         actions.sort(Comparator.comparingInt(action -> action.getTriggerTime().getTicks()));
         List<Component> messages = new ArrayList<>();
         for (SessionAction action : actions) {
+            if (!action.visible) continue;
             String actionMessage = action.sessionMessage;
             if (actionMessage == null) continue;
             if (actionMessage.isEmpty()) continue;
             if (messages.isEmpty()) {
-                messages.add(Component.nullToEmpty("§7Queued session actions:"));
+                messages.add(ModifiableText.SESSION_ACTIONS.get());
             }
-            if (action.showTime) {
-                messages.add(TextUtils.formatLoosely("§7- {} §f[{}]", actionMessage, action.getTriggerTime().formatLong()));
-            }
-            else {
-                messages.add(TextUtils.formatLoosely("§7- {}", actionMessage));
-            }
+            messages.add(ModifiableText.SESSION_ACTION_ENTRY_LONG.get(actionMessage, action.getTriggerTime().formatLong()));
         }
 
         messages.forEach(PlayerUtils::broadcastMessageToAdmins);
@@ -524,13 +573,13 @@ public class Session {
         SessionStatus prevStatus = status;
         status = newStatus;
         currentSeason.sessionChangeStatus(status);
-        freezeIfNecessary();
+        checkTickFreeze();
         DatapackIntegration.changeSessionStatus(prevStatus, newStatus);
     }
 
-    public void freezeIfNecessary() {
-        if (!TICK_FREEZE_NOT_IN_SESSION) return;
-        boolean frozen = status != SessionStatus.STARTED;
+    public void checkTickFreeze() {
+        if (!TICK_FREEZE_NOT_IN_SESSION.get()) return;
+        boolean frozen = status != SessionStatus.STARTED && sessionStartInProgress <= 0;
         OtherUtils.setFreezeGame(frozen);
     }
 }

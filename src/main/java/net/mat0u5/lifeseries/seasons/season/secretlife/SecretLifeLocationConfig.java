@@ -1,43 +1,34 @@
 package net.mat0u5.lifeseries.seasons.season.secretlife;
 
-import net.mat0u5.lifeseries.config.ConfigFileEntry;
-import net.mat0u5.lifeseries.config.ConfigManager;
-import net.mat0u5.lifeseries.utils.other.TextUtils;
+import net.mat0u5.lifeseries.LifeSeries;
+import net.mat0u5.matlib.config.SimpleConfig;
+import net.mat0u5.matlib.utils.other.TextUtils;
 import net.minecraft.core.BlockPos;
 
-import java.util.List;
-
-public class SecretLifeLocationConfig extends ConfigManager {
+public class SecretLifeLocationConfig extends SimpleConfig {
     public SecretLifeLocationConfig() {
-        super("./config/lifeseries/main", "DO_NOT_MODIFY_secretlife_locations.properties");
+        super(LifeSeries.MOD_ID+":secretlife_locations", "lifeseries/main", "DO_NOT_MODIFY_secretlife_locations.properties");
     }
-
-    @Override
-    protected List<ConfigFileEntry<?>> getDefaultConfigEntries() {
-        return List.of();
-    }
-    @Override
-    public void instantiateProperties() {}
 
     public void loadLocations() {
-        TaskManager.successButtonPos = getLocation("successButtonPos");
-        TaskManager.rerollButtonPos = getLocation("rerollButtonPos");
-        TaskManager.failButtonPos = getLocation("failButtonPos");
-        TaskManager.itemSpawnerPos = getLocation("itemSpawnerPos");
+        SecretKeeper.successButtonPos = getLocation("successButtonPos");
+        SecretKeeper.rerollButtonPos = getLocation("rerollButtonPos");
+        SecretKeeper.failButtonPos = getLocation("failButtonPos");
+        SecretKeeper.itemSpawnerPos = getLocation("itemSpawnerPos");
     }
 
     public void saveLocations() {
-        setLocation("successButtonPos", TaskManager.successButtonPos);
-        setLocation("rerollButtonPos", TaskManager.rerollButtonPos);
-        setLocation("failButtonPos", TaskManager.failButtonPos);
-        setLocation("itemSpawnerPos", TaskManager.itemSpawnerPos);
+        setLocation("successButtonPos", SecretKeeper.successButtonPos);
+        setLocation("rerollButtonPos", SecretKeeper.rerollButtonPos);
+        setLocation("failButtonPos", SecretKeeper.failButtonPos);
+        setLocation("itemSpawnerPos", SecretKeeper.itemSpawnerPos);
     }
 
     public void deleteLocations() {
-        TaskManager.successButtonPos = null;
-        TaskManager.rerollButtonPos = null;
-        TaskManager.failButtonPos = null;
-        TaskManager.itemSpawnerPos = null;
+        SecretKeeper.successButtonPos = null;
+        SecretKeeper.rerollButtonPos = null;
+        SecretKeeper.failButtonPos = null;
+        SecretKeeper.itemSpawnerPos = null;
         resetProperties("-- DO NOT MODIFY --");
     }
 

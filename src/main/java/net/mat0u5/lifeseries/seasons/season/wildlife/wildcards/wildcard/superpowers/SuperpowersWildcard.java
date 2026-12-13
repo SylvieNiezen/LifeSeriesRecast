@@ -2,33 +2,35 @@ package net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.superpo
 
 import net.mat0u5.lifeseries.compatibilities.CompatibilityManager;
 import net.mat0u5.lifeseries.compatibilities.voicechat.VoicechatMain;
+import net.mat0u5.lifeseries.config.modifiable.ModifiableSound;
+import net.mat0u5.lifeseries.config.modifiable.ModifiableText;
+import net.mat0u5.lifeseries.seasons.season.wildlife.WildLifeConfig;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.Wildcard;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.Wildcards;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.superpowers.superpower.Mimicry;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.superpowers.superpower.Necromancy;
-import net.mat0u5.lifeseries.utils.other.IdentifierHelper;
+import net.mat0u5.lifeseries.utils.interfaces.IPlayer;
 import net.mat0u5.lifeseries.utils.player.PlayerUtils;
 import net.mat0u5.lifeseries.utils.world.DatapackIntegration;
-import net.minecraft.network.chat.Component;
+import net.mat0u5.matlib.config.entry.ConfigRef;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvent;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 
-import static net.mat0u5.lifeseries.Main.livesManager;
+import static net.mat0u5.lifeseries.LifeSeries.livesManager;
 
 public class SuperpowersWildcard extends Wildcard {
-    public static boolean WILDCARD_SUPERPOWERS_DISABLE_INTRO_THEME = false;
+    public static final ConfigRef<Boolean> WILDCARD_SUPERPOWERS_DISABLE_INTRO_THEME = ConfigRef.of(() -> WildLifeConfig.get().WILDCARD_SUPERPOWERS_DISABLE_INTRO_THEME);
     public static List<Superpowers> blacklistedPowers = List.of();
-    private static final Map<UUID, Superpower> playerSuperpowers = new LinkedHashMap<>();
+    private static final Map<UUID, Superpower> playerSuperpowers = new ConcurrentHashMap<>();
     public static final Map<UUID, Superpowers> preAssignedSuperpowers = new HashMap<>();
-    public static int ZOMBIES_HEALTH = 8;
+    public static final ConfigRef<Integer> ZOMBIES_HEALTH = ConfigRef.of(() -> WildLifeConfig.get().WILDCARD_SUPERPOWERS_ZOMBIES_HEALTH);
 
-    public static void setBlacklist(String blacklist) {
+    public static void setBlacklist(List<String> blacklist) {
         blacklistedPowers = new ArrayList<>();
-        String[] powers = blacklist.replace("[","").replace("]","").split(",");
-        for (String powerName : powers) {
+        for (String powerName : blacklist) {
             Superpowers power = Superpowers.fromString(powerName.trim());
             if (power == null || power == Superpowers.NULL) continue;
             blacklistedPowers.add(power);
@@ -53,6 +55,7 @@ public class SuperpowersWildcard extends Wildcard {
     }
 
     public static void onTick() {
+        Necromancy.tickManuallyRessurectedPlayers();
         playerSuperpowers.values().forEach(Superpower::tick);
     }
 
@@ -79,8 +82,8 @@ public class SuperpowersWildcard extends Wildcard {
     }
 
     public static void rollRandomSuperpowers(List<ServerPlayer> allPlayers) {
-        allPlayers.removeIf(ServerPlayer::ls$isDead);
-        allPlayers.removeIf(ServerPlayer::ls$isWatcher);
+        allPlayers.removeIf(player -> ((IPlayer) player).ls$isDead());
+        allPlayers.removeIf(player -> ((IPlayer) player).ls$isWatcher());
         allPlayers.forEach(SuperpowersWildcard::resetSuperpower);
 
         List<ServerPlayer> prioritizedList = new ArrayList<>();
@@ -101,8 +104,8 @@ public class SuperpowersWildcard extends Wildcard {
                 DatapackIntegration.activateSuperpower(player, power);
             }
         }
-        if (!WILDCARD_SUPERPOWERS_DISABLE_INTRO_THEME) {
-            PlayerUtils.playSoundToPlayers(allPlayers, SoundEvent.createVariableRangeEvent(IdentifierHelper.vanilla("wildlife_superpowers")), 0.2f, 1);
+        if (!WILDCARD_SUPERPOWERS_DISABLE_INTRO_THEME.get()) {
+            ModifiableSound.WILDLIFE_SUPERPOWERS.play(allPlayers, 0.2f, 1);
         }
     }
 
@@ -165,21 +168,28 @@ public class SuperpowersWildcard extends Wildcard {
             playerSuperpowers.put(player.getUUID(), instance);
             DatapackIntegration.activateSuperpower(player, superpower);
         }
-        if (!WILDCARD_SUPERPOWERS_DISABLE_INTRO_THEME) {
-            PlayerUtils.playSoundToPlayer(player, SoundEvent.createVariableRangeEvent(IdentifierHelper.vanilla("wildlife_superpowers")), 0.2f, 1);
+        if (!WILDCARD_SUPERPOWERS_DISABLE_INTRO_THEME.get()) {
+            ModifiableSound.WILDLIFE_SUPERPOWERS.play(player, 0.2f, 1);
         }
         Necromancy.checkRessurectedPlayersReset();
     }
 
-    public static void pressedSuperpowerKey(ServerPlayer player) {
+    public static Superpower.KeyPressResult pressedSuperpowerKey(ServerPlayer player) {
         if (playerSuperpowers.containsKey(player.getUUID())) {
-            if (player.ls$isAlive()) {
-                playerSuperpowers.get(player.getUUID()).onKeyPressed();
+            if (((IPlayer) player).ls$isAlive()) {
+                Superpower power = playerSuperpowers.get(player.getUUID());
+                Superpower.KeyPressResult result = power.onKeyPressed();
+                if (result == Superpower.KeyPressResult.STOLEN) {
+                    Mimicry.displayStolenPowerActionbar(power, player);
+                }
+                return result;
             }
             else {
-                PlayerUtils.displayMessageToPlayer(player, Component.literal("Dead players can't use superpowers!"), 60);
+                PlayerUtils.displayMessageToPlayer(player, ModifiableText.WILDLIFE_SUPERPOWERS_DEAD.get(), 60);
+                return Superpower.KeyPressResult.DEAD;
             }
         }
+        return Superpower.KeyPressResult.MISSING;
     }
 
     public static boolean hasPower(ServerPlayer player) {
@@ -202,6 +212,14 @@ public class SuperpowersWildcard extends Wildcard {
             return mimicry.getMimickedPower().active;
         }
         return power.active;
+    }
+    public static boolean anyoneHasActivatedPower(Superpowers superpower) {
+        for (ServerPlayer player : livesManager.getAlivePlayers()) {
+            if (hasActivatedPower(player, superpower)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public static Superpowers getSuperpower(ServerPlayer player) {

@@ -1,46 +1,46 @@
 package net.mat0u5.lifeseries.seasons.season.limitedlife;
 
-import net.mat0u5.lifeseries.config.ConfigManager;
-import net.mat0u5.lifeseries.network.NetworkHandlerServer;
+import net.mat0u5.lifeseries.config.SeasonConfig;
+import net.mat0u5.lifeseries.config.modifiable.ModifiableText;
+import net.mat0u5.lifeseries.network.LifeSeriesNetworkHandlerServer;
+import net.mat0u5.lifeseries.network.packets.simple.SimplePackets;
 import net.mat0u5.lifeseries.seasons.boogeyman.BoogeymanManager;
-import net.mat0u5.lifeseries.seasons.other.LivesManager;
 import net.mat0u5.lifeseries.seasons.season.Season;
 import net.mat0u5.lifeseries.seasons.season.Seasons;
 import net.mat0u5.lifeseries.seasons.secretsociety.SecretSociety;
 import net.mat0u5.lifeseries.seasons.session.SessionTranscript;
-import net.mat0u5.lifeseries.utils.enums.PacketNames;
+import net.mat0u5.lifeseries.seasons.util.LivesManager;
 import net.mat0u5.lifeseries.utils.enums.SessionTimerStates;
-import net.mat0u5.lifeseries.utils.other.Time;
+import net.mat0u5.lifeseries.utils.interfaces.IPlayer;
 import net.mat0u5.lifeseries.utils.player.PlayerUtils;
-import net.mat0u5.lifeseries.utils.player.ScoreboardUtils;
 import net.mat0u5.lifeseries.utils.world.DatapackIntegration;
-import net.minecraft.ChatFormatting;
+import net.mat0u5.matlib.config.entry.ConfigRef;
+import net.mat0u5.matlib.utils.other.TextUtils;
+import net.mat0u5.matlib.utils.other.Time;
+import net.mat0u5.matlib.utils.player.ScoreboardUtils;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
-
-import java.util.Collection;
-
-//? if <= 1.20.2
-//import net.minecraft.world.scores.Score;
-//? if > 1.20.2
 import net.minecraft.world.scores.PlayerScoreEntry;
 import net.minecraft.world.scores.Team;
 
-import static net.mat0u5.lifeseries.Main.*;
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+
+import static net.mat0u5.lifeseries.LifeSeries.currentSeason;
+import static net.mat0u5.lifeseries.LifeSeries.currentSession;
 
 public class LimitedLife extends Season {
 
-    private boolean SHOW_DEATH_TITLE = true;
-
     public static Time NEW_DEATH_NORMAL = Time.hours(-1);
-    private static Time NEW_DEATH_BOOGEYMAN = Time.hours(-2);
-    private static Time NEW_KILL_NORMAL = Time.minutes(30);
-    private static Time NEW_KILL_BOOGEYMAN = Time.hours(1);
-    public static boolean TICK_OFFLINE_PLAYERS = false;
-    public static boolean SHOW_TIME_BELOW_NAME = false;
+    public static Time NEW_DEATH_BOOGEYMAN = Time.hours(-2);
+    public static Time NEW_KILL_NORMAL = Time.minutes(30);
+    public static Time NEW_KILL_BOOGEYMAN = Time.hours(1);
+    public static final ConfigRef<Boolean> TICK_OFFLINE_PLAYERS = ConfigRef.of(() -> LimitedLifeConfig.get().TICK_OFFLINE_PLAYERS);
+    public static final ConfigRef<Boolean> SHOW_TIME_BELOW_NAME = ConfigRef.of(() -> LimitedLifeConfig.get().SHOW_TIME_BELOW_NAME);
+    public static Map<UUID, Boolean> actionbarTime = new ConcurrentHashMap<>();
 
     @Override
     public Seasons getSeason() {
@@ -48,7 +48,7 @@ public class LimitedLife extends Season {
     }
 
     @Override
-    public ConfigManager createConfig() {
+    public SeasonConfig createConfig() {
         return new LimitedLifeConfig();
     }
 
@@ -68,60 +68,95 @@ public class LimitedLife extends Season {
     }
 
     public void displayTimers(MinecraftServer server) {
-        String message = "";
+        Component message = Component.empty();
+        boolean shouldPassTime = true;
         if (currentSession.statusNotStarted()) {
-            message = "Session has not started";
+            message = ModifiableText.SESSION_TIMER_DISPLAY_NOTSTARTED.get();
         }
         else if (currentSession.statusStarted()) {
-            message = currentSession.getRemainingTimeStr();
+            if (livesManager instanceof LimitedLifeLivesManager lllm) {
+                boolean anyNonAssignedPlayers = false;
+                for (ServerPlayer player : PlayerUtils.getAllFunctioningPlayers()) {
+                    if (((IPlayer) player).ls$hasAssignedLives()) continue;
+                    anyNonAssignedPlayers = true;
+                    break;
+                }
+                if (anyNonAssignedPlayers && lllm.ROLL_LIVES.get() && !lllm.assignedLivesFinished && LimitedLifeLivesManager.PAUSE_SESSION_TIME_UNTIL_ROLL.get()) {
+                    shouldPassTime = false;
+                }
+            }
+
+            if (!currentSession.isInfiniteSession() && shouldPassTime) {
+                message = ModifiableText.SESSION_TIMER_DISPLAY.get(currentSession.getRemainingTimeStr());
+            }
+            else {
+                message = ModifiableText.SESSION_TIMER_DISPLAY_STARTED.get();
+            }
         }
         else if (currentSession.statusPaused()) {
-            message = "Session has been paused";
+            message = ModifiableText.SESSION_TIMER_DISPLAY_PAUSE.get();
         }
         else if (currentSession.statusFinished()) {
-            message = "Session has ended";
+            message = ModifiableText.SESSION_TIMER_DISPLAY_END.get();
         }
 
         for (ServerPlayer player : PlayerUtils.getAllPlayers()) {
-
-            if (NetworkHandlerServer.wasHandshakeSuccessful(player)) {
-                long timestamp = SessionTimerStates.OFF.getValue();
-                if (currentSession.statusNotStarted()) timestamp = SessionTimerStates.NOT_STARTED.getValue();
-                else if (currentSession.statusPaused()) timestamp = SessionTimerStates.PAUSED.getValue();
-                else if (currentSession.statusFinished()) timestamp = SessionTimerStates.ENDED.getValue();
-                else if (currentSession.validTime()) {
-                    Time remainingTime = currentSession.getRemainingTime();
-                    timestamp = Time.now().add(remainingTime).getMillis();
-                }
-                if (timestamp != SessionTimerStates.OFF.getValue()) {
-                    NetworkHandlerServer.sendLongPacket(player, PacketNames.SESSION_TIMER, timestamp);
-                }
-
-                if (player.ls$hasAssignedLives() && player.ls$getLives() != null) {
+            try {
+                if (((IPlayer) player).ls$hasAssignedLives() && ((IPlayer) player).ls$getLives() != null) {
                     long playerLives;
-                    if (player.ls$isAlive()) {
-                        Integer playerLivesInt = player.ls$getLives();
+                    if (((IPlayer) player).ls$isAlive()) {
+                        Integer playerLivesInt = ((IPlayer) player).ls$getLives();
                         playerLives = playerLivesInt == null ? -1 : playerLivesInt;
                     }
                     else {
                         playerLives = -1;
                     }
-                    String livesColor = livesManager.getColorForLives(player).toString();
-                    NetworkHandlerServer.sendLongPacket(player, PacketNames.fromName(PacketNames.LIMITED_LIFE_TIMER.getName()+livesColor), playerLives);
+                    //? if <= 26.1 {
+                    //String livesColor = livesManager.getColorForLives(player).toString();
+                    //?} else {
+                    String livesColor = TextUtils.getColorCode(livesManager.getColorForLives(player).textColor());
+                    //?}
+                    SimplePackets.LIMITED_LIFE_TIMER.sendToClient(List.of(livesColor, String.valueOf(playerLives)), player);
                 }
-            }
-            else {
-                MutableComponent fullMessage = Component.empty();
-                if (currentSession.displayTimer.contains(player.getUUID())) {
-                    fullMessage.append(Component.literal(message).withStyle(ChatFormatting.GRAY));
+                if (LifeSeriesNetworkHandlerServer.wasHandshakeSuccessful(player)) {
+                    long timestamp = SessionTimerStates.OFF.getValue();
+                    if (currentSession.statusNotStarted()) timestamp = SessionTimerStates.NOT_STARTED.getValue();
+                    else if (currentSession.statusPaused()) timestamp = SessionTimerStates.PAUSED.getValue();
+                    else if (currentSession.statusFinished()) timestamp = SessionTimerStates.ENDED.getValue();
+                    else if (currentSession.isInfiniteSession() || !shouldPassTime) timestamp = SessionTimerStates.INFINITE.getValue();
+                    else if (currentSession.validTime()) {
+                        Time remainingTime = currentSession.getRemainingTime();
+                        timestamp = Time.now().add(remainingTime).getMillis();
+                    }
+                    if (timestamp != SessionTimerStates.OFF.getValue()) {
+                        SimplePackets.SESSION_TIMER.sendToClient(timestamp, player);
+                    }
+
+                    if (Objects.equals(actionbarTime.get(player.getUUID()), true)) {
+                        ((IPlayer) player).ls$message(livesManager.getFormattedLives(player), true);
+                    }
                 }
-                if (player.ls$hasAssignedLives()) {
-                    if (!fullMessage.getString().isEmpty()) fullMessage.append(Component.nullToEmpty("  |  "));
-                    fullMessage.append(livesManager.getFormattedLives(player));
+                else {
+                    MutableComponent fullMessage = Component.empty();
+                    if (currentSession.displayTimer.contains(player.getUUID())) {
+                        fullMessage.append(message);
+                    }
+                    if (((IPlayer) player).ls$hasAssignedLives()) {
+                        if (!fullMessage.getString().isEmpty()) fullMessage.append(ModifiableText.LIMITEDLIFE_SESSION_DISPLAY_DIVIDER.get());
+                        fullMessage.append(livesManager.getFormattedLives(player));
+                    }
+                    ((IPlayer) player).ls$message(fullMessage, true);
                 }
-                player.displayClientMessage(fullMessage, true);
+            }catch(Exception e) {
+                e.printStackTrace();
             }
         }
+    }
+
+    @Override
+    public void tick(MinecraftServer server) {
+        super.tick(server);
+        DatapackIntegration.limlifeTick();
     }
 
     private int secondCounter = 0;
@@ -133,9 +168,9 @@ public class LimitedLife extends Season {
         secondCounter--;
         if (secondCounter <= 0) {
             secondCounter = 20;
-            livesManager.getAlivePlayers().forEach(ServerPlayer::ls$removeLife);
+            livesManager.getAlivePlayers().forEach(player -> ((IPlayer) player).ls$removeLife());
 
-            if (TICK_OFFLINE_PLAYERS) {
+            if (TICK_OFFLINE_PLAYERS.get() && !livesManager.LIVES_SYSTEM_DISABLED.get()) {
                 //? if <= 1.20.2 {
                 /*Collection<Score> entries = ScoreboardUtils.getScores(LivesManager.SCOREBOARD_NAME);
                 for (Score entry : entries) {
@@ -177,7 +212,9 @@ public class LimitedLife extends Season {
         onPlayerDiedNaturally(player, source);
         DatapackIntegration.EVENT_PLAYER_DEATH.trigger(new DatapackIntegration.Events.MacroEntry("Player", player.getScoreboardName()));
         if (!DatapackIntegration.EVENT_PLAYER_DEATH.isCanceled() && livesManager.canChangeLivesNaturally(player)) {
-            player.ls$addLives(NEW_DEATH_NORMAL.getSeconds());
+            if (!livesManager.LIVES_LOSE_KILLS_ONLY.get()) {
+                ((IPlayer) player).ls$addLives(NEW_DEATH_NORMAL.getSeconds());
+            }
         }
     }
 
@@ -191,11 +228,14 @@ public class LimitedLife extends Season {
 
         if (wasBoogeyCure && livesManager.canChangeLivesNaturally()) {
             //Victim was killed by boogeyman - remove 2 hours from victim and add 1 hour to boogey
-            boolean wasAlive = victim.ls$isAlive();
+            boolean wasAlive = ((IPlayer) victim).ls$isAlive();
             if (wasAlive && !cancelPunishment) {
-                victim.ls$addLives(NEW_DEATH_BOOGEYMAN.diff(NEW_DEATH_NORMAL).getSeconds());
+                ((IPlayer) victim).ls$addLives(NEW_DEATH_BOOGEYMAN.diff(NEW_DEATH_NORMAL).getSeconds());
             }
-            if (!cancelGain) killer.ls$addLives(NEW_KILL_BOOGEYMAN.getSeconds());
+            if (!cancelGain) ((IPlayer) killer).ls$addLives(NEW_KILL_BOOGEYMAN.getSeconds());
+        }
+        if (livesManager.LIVES_LOSE_KILLS_ONLY.get()) {
+            ((IPlayer) victim).ls$addLives(NEW_DEATH_NORMAL.getSeconds());
         }
     }
 
@@ -204,12 +244,12 @@ public class LimitedLife extends Season {
         Team team = killer.getTeam();
         if (team != null) {
             Integer canGainLife = livesManager.getTeamGainLives(team.getName());
-            Integer victimLives = victim.ls$getLives();
+            Integer victimLives = ((IPlayer)victim).ls$getLives();
             int amount = NEW_KILL_NORMAL.getSeconds();
-            if (canGainLife != null && victimLives != null && victimLives > 0) {
+            if (canGainLife != null && victimLives != null) {
                 if (victimLives + amount >= canGainLife) { // +amount because the victim already lost time
                     broadcastLifeGain(killer, victim);
-                    killer.ls$addLives(amount);
+                    ((IPlayer) killer).ls$addLives(amount);
                 }
             }
         }
@@ -220,9 +260,9 @@ public class LimitedLife extends Season {
         Team team = killer.getTeam();
         if (team != null) {
             Integer canGainLife = livesManager.getTeamGainLives(team.getName());
-            if (canGainLife != null && victim.ls$isOnAtLeastLives(canGainLife, false)) {
+            if (canGainLife != null && ((IPlayer) victim).ls$isOnAtLeastLives(canGainLife, false)) {
                 broadcastLifeGain(killer, victim);
-                killer.ls$addLives(NEW_KILL_NORMAL.getSeconds());
+                ((IPlayer) killer).ls$addLives(NEW_KILL_NORMAL.getSeconds());
             }
         }
     }
@@ -234,11 +274,11 @@ public class LimitedLife extends Season {
         if (DatapackIntegration.EVENT_PLAYER_PVP_KILLED.isCanceled()) return;
 
         if (!wasBoogeyCure && livesManager.canChangeLivesNaturally()) {
-            victim.ls$addLives(NEW_DEATH_NORMAL.getSeconds());
+            ((IPlayer) victim).ls$addLives(NEW_DEATH_NORMAL.getSeconds());
         }
         else if (livesManager.canChangeLivesNaturally()) {
             //Victim was killed by boogeyman - remove 2 hours from victim and add 1 hour to boogey
-            victim.ls$addLives(NEW_DEATH_BOOGEYMAN.getSeconds());
+            ((IPlayer) victim).ls$addLives(NEW_DEATH_BOOGEYMAN.getSeconds());
             livesManager.addToLivesNoUpdate(killer, NEW_KILL_BOOGEYMAN.getSeconds());
             currentSeason.reloadPlayerTeam(killer);
         }
@@ -246,33 +286,27 @@ public class LimitedLife extends Season {
 
     @Override
     public void reload() {
-        SHOW_TIME_BELOW_NAME = LimitedLifeConfig.SHOW_TIME_BELOW_NAME.get(seasonConfig);
         super.reload();
-        LimitedLifeLivesManager.DEFAULT_TIME = LimitedLifeConfig.TIME_DEFAULT.get(seasonConfig);
-        LimitedLifeLivesManager.YELLOW_TIME = LimitedLifeConfig.TIME_YELLOW.get(seasonConfig);
-        LimitedLifeLivesManager.RED_TIME = LimitedLifeConfig.TIME_RED.get(seasonConfig);
-        NEW_DEATH_NORMAL = Time.seconds(LimitedLifeConfig.TIME_DEATH.get(seasonConfig));
-        NEW_DEATH_BOOGEYMAN = Time.seconds(LimitedLifeConfig.TIME_DEATH_BOOGEYMAN.get(seasonConfig));
-        NEW_KILL_NORMAL = Time.seconds(LimitedLifeConfig.TIME_KILL.get(seasonConfig));
-        NEW_KILL_BOOGEYMAN = Time.seconds(LimitedLifeConfig.TIME_KILL_BOOGEYMAN.get(seasonConfig));
-        TICK_OFFLINE_PLAYERS = LimitedLifeConfig.TICK_OFFLINE_PLAYERS.get(seasonConfig);
-        LimitedLifeLivesManager.BROADCAST_COLOR_CHANGES = LimitedLifeConfig.BROADCAST_COLOR_CHANGES.get(seasonConfig);
+        NEW_DEATH_NORMAL = Time.seconds(LimitedLifeConfig.get().TIME_DEATH.get());
+        NEW_DEATH_BOOGEYMAN = Time.seconds(LimitedLifeConfig.get().TIME_DEATH_BOOGEYMAN.get());
+        NEW_KILL_NORMAL = Time.seconds(LimitedLifeConfig.get().TIME_KILL.get());
+        NEW_KILL_BOOGEYMAN = Time.seconds(LimitedLifeConfig.get().TIME_KILL_BOOGEYMAN.get());
     }
 
     @Override
     public Integer getDefaultLives() {
-        if (livesManager.ROLL_LIVES) {
+        if (livesManager.ROLL_LIVES.get()) {
             return null;
         }
-        return LimitedLifeLivesManager.DEFAULT_TIME;
+        return LimitedLifeLivesManager.DEFAULT_TIME.get();
     }
 
     public static Integer getNextLivesColorLives(Integer currentLives) {
         if (currentLives == null) return null;
 
-        if (currentLives > LimitedLifeLivesManager.DEFAULT_TIME) return LimitedLifeLivesManager.DEFAULT_TIME;
-        else if (currentLives > LimitedLifeLivesManager.YELLOW_TIME) return LimitedLifeLivesManager.YELLOW_TIME;
-        else if (currentLives > LimitedLifeLivesManager.RED_TIME) return LimitedLifeLivesManager.RED_TIME;
+        if (currentLives > LimitedLifeLivesManager.DEFAULT_TIME.get()) return LimitedLifeLivesManager.DEFAULT_TIME.get();
+        else if (currentLives > LimitedLifeLivesManager.YELLOW_TIME.get()) return LimitedLifeLivesManager.YELLOW_TIME.get();
+        else if (currentLives > LimitedLifeLivesManager.RED_TIME.get()) return LimitedLifeLivesManager.RED_TIME.get();
         return 0;
     }
 }

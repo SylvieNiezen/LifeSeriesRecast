@@ -1,5 +1,6 @@
 package net.mat0u5.lifeseries.entity.triviabot;
 
+import net.mat0u5.lifeseries.LifeSeries;
 import net.mat0u5.lifeseries.entity.triviabot.goal.TriviaBotGlideGoal;
 import net.mat0u5.lifeseries.entity.triviabot.goal.TriviaBotLookAtPlayerGoal;
 import net.mat0u5.lifeseries.entity.triviabot.goal.TriviaBotTeleportGoal;
@@ -10,12 +11,14 @@ import net.mat0u5.lifeseries.entity.triviabot.server.trivia.NiceLifeTriviaHandle
 import net.mat0u5.lifeseries.entity.triviabot.server.trivia.TriviaHandler;
 import net.mat0u5.lifeseries.entity.triviabot.server.trivia.WildLifeTriviaHandler;
 import net.mat0u5.lifeseries.seasons.season.Seasons;
+import net.mat0u5.lifeseries.seasons.season.wildlife.WildLifeConfig;
 import net.mat0u5.lifeseries.utils.other.IdentifierHelper;
+import net.mat0u5.matlib.config.entry.ConfigRef;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.tags.TagKey;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
@@ -30,37 +33,28 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Explosion;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.phys.Vec3;
-import static net.mat0u5.lifeseries.Main.currentSeason;
 
-//? if <= 1.21.9 {
-/*import net.minecraft.resources.ResourceLocation;
- *///?} else {
-import net.minecraft.resources.Identifier;
-//?}
+//? if <= 1.21.11 {
+/*import net.minecraft.world.level.material.Fluid;
+import net.minecraft.tags.TagKey;
+*///?}
 
 public class TriviaBot extends AmbientCreature {
-    //? if <= 1.21.9 {
-    /*public static final ResourceLocation DEFAULT_TEXTURE = IdentifierHelper.mod("textures/entity/triviabot/triviabot.png");
-    public static final ResourceLocation SANTABOT_TEXTURE = IdentifierHelper.mod("textures/entity/triviabot/santabot.png");
-    public static final ResourceLocation ID = IdentifierHelper.mod("triviabot");
-    *///?} else {
-    public static final Identifier DEFAULT_TEXTURE = IdentifierHelper.mod("textures/entity/triviabot/triviabot.png");
-    public static final Identifier SANTABOT_TEXTURE = IdentifierHelper.mod("textures/entity/triviabot/santabot.png");
-    public static final Identifier ID = IdentifierHelper.mod("triviabot");
-    //?}
+    public static final Identifier DEFAULT_TEXTURE = IdentifierHelper.lifeseries("textures/entity/triviabot/triviabot.png");
+    public static final Identifier SANTABOT_TEXTURE = IdentifierHelper.lifeseries("textures/entity/triviabot/santabot.png");
+    public static final Identifier ID = IdentifierHelper.lifeseries("triviabot");
 
     public static final int STATIONARY_TP_COOLDOWN = 400; // No movement for 20 seconds teleports the bot
     public static final float MOVEMENT_SPEED = 0.45f;
     public static final int MAX_DISTANCE = 100;
-    public static boolean CAN_START_RIDING = true;
+    public static final ConfigRef<Boolean> CAN_START_RIDING = ConfigRef.of(() -> WildLifeConfig.get().WILDCARD_TRIVIA_BOTS_CAN_ENTER_BOATS);
 
     public TriviaBotClientData clientData = new TriviaBotClientData(this);
     public TriviaBotServerData serverData = new TriviaBotServerData(this);
     public TriviaBotSounds sounds = new TriviaBotSounds(this);
     public TriviaBotPathfinding pathfinding = new TriviaBotPathfinding(this);
-    public final TriviaHandler triviaHandler;
+    public TriviaHandler triviaHandler = new WildLifeTriviaHandler(this);
 
     private static final EntityDataAccessor<Boolean> submittedAnswer = SynchedEntityData.defineId(TriviaBot.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> ranOutOfTime = SynchedEntityData.defineId(TriviaBot.class, EntityDataSerializers.BOOLEAN);
@@ -71,22 +65,29 @@ public class TriviaBot extends AmbientCreature {
     private static final EntityDataAccessor<Boolean> santaBot = SynchedEntityData.defineId(TriviaBot.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Integer> waving = SynchedEntityData.defineId(TriviaBot.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Boolean> leaving = SynchedEntityData.defineId(TriviaBot.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<String> skinName = SynchedEntityData.defineId(TriviaBot.class, EntityDataSerializers.STRING);
 
 
     public TriviaBot(EntityType<? extends AmbientCreature> entityType, Level level) {
         super(entityType, level);
-        setInvulnerable(true);
-        setPersistenceRequired();
-        //? if <= 1.20.3 {
-        /*this.setMaxUpStep(1.0F);
-        *///?}
-        if (currentSeason.getSeason() == Seasons.NICE_LIFE) {
-            triviaHandler = new NiceLifeTriviaHandler(this);
-            setSantaBot(true);
-        }
-        else {
-            triviaHandler = new WildLifeTriviaHandler(this);
-            setSantaBot(false);
+        if (!level.isClientSide()) {
+            //? if <= 26.2 {
+            //this.setInvulnerable(true);
+             //?} else {
+            this.setPermanentlyInvulnerable(true);
+            //?}
+            setPersistenceRequired();
+            //? if <= 1.20.3 {
+            //this.setMaxUpStep(1.0F);
+             //?}
+            if (LifeSeries.isSeason(Seasons.NICE_LIFE)) {
+                triviaHandler = new NiceLifeTriviaHandler(this);
+                setSantaBot(true);
+            }
+            else {
+                triviaHandler = new WildLifeTriviaHandler(this);
+                setSantaBot(false);
+            }
         }
     }
 
@@ -118,7 +119,6 @@ public class TriviaBot extends AmbientCreature {
         super.tick();
         serverData.tick();
         clientData.tick();
-        setSantaBot(currentSeason.getSeason() == Seasons.NICE_LIFE);
     }
 
     /*
@@ -151,6 +151,11 @@ public class TriviaBot extends AmbientCreature {
     //?}
 
     @Override
+    public boolean isPushedByFluid() {
+        return false;
+    }
+
+    @Override
     public boolean isInWater() {
         return false;
     }
@@ -161,14 +166,18 @@ public class TriviaBot extends AmbientCreature {
     }
 
     @Override
-    public boolean updateFluidHeightAndDoFluidPushing(TagKey<Fluid> tag, double speed) {
+    //? if <= 1.21.11 {
+    //public boolean updateFluidHeightAndDoFluidPushing(TagKey<Fluid> tag, double speed) {
+    //?} else {
+    public boolean updateFluidInteraction() {
+    //?}
         return false;
     }
 
     @Override
     protected boolean canRide(Entity entity) {
         if (this.noPhysics) return false;
-        return CAN_START_RIDING;
+        return CAN_START_RIDING.get();
     }
 
     @Override
@@ -226,9 +235,10 @@ public class TriviaBot extends AmbientCreature {
         this.entityData.define(interactedWith, false);
         this.entityData.define(gliding, false);
         this.entityData.define(analyzing, -1);
-        this.entityData.define(santaBot, currentSeason.getSeason() == Seasons.NICE_LIFE);
-        this.entityData.define(waving, 0);
+        this.entityData.define(santaBot, false);
+        this.entityData.define(waving, -1);
         this.entityData.define(leaving, false);
+        this.entityData.define(skinName, "");
     }
     *///?} else {
     @Override
@@ -240,9 +250,10 @@ public class TriviaBot extends AmbientCreature {
         builder.define(interactedWith, false);
         builder.define(gliding, false);
         builder.define(analyzing, -1);
-        builder.define(santaBot, currentSeason.getSeason() == Seasons.NICE_LIFE);
+        builder.define(santaBot, false);
         builder.define(waving, -1);
         builder.define(leaving, false);
+        builder.define(skinName, "");
     }
     //?}
     public void setRanOutOfTime(boolean value) {
@@ -272,6 +283,9 @@ public class TriviaBot extends AmbientCreature {
     public void setLeaving(boolean value) {
         this.entityData.set(leaving, value);
     }
+    public void setSkinName(String value) {
+        this.entityData.set(skinName, value);
+    }
 
     public boolean ranOutOfTime() {
         return this.entityData.get(ranOutOfTime);
@@ -299,5 +313,8 @@ public class TriviaBot extends AmbientCreature {
     }
     public boolean leaving() {
         return this.entityData.get(leaving);
+    }
+    public String getSkinName() {
+        return this.entityData.get(skinName);
     }
 }

@@ -1,30 +1,29 @@
 package net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard;
 
-import net.mat0u5.lifeseries.network.NetworkHandlerServer;
+import net.mat0u5.lifeseries.config.modifiable.ModifiableSound;
+import net.mat0u5.lifeseries.network.LifeSeriesNetworkHandlerServer;
+import net.mat0u5.lifeseries.network.packets.simple.SimplePackets;
+import net.mat0u5.lifeseries.seasons.season.wildlife.WildLifeConfig;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.Wildcard;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.WildcardManager;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.Wildcards;
-import net.mat0u5.lifeseries.utils.enums.PacketNames;
-import net.mat0u5.lifeseries.utils.other.IdentifierHelper;
 import net.mat0u5.lifeseries.utils.other.OtherUtils;
 import net.mat0u5.lifeseries.utils.other.TaskScheduler;
-import net.mat0u5.lifeseries.utils.other.Time;
-import net.mat0u5.lifeseries.utils.player.PlayerUtils;
-import net.minecraft.network.protocol.game.ClientboundSetTimePacket;
+import net.mat0u5.matlib.config.entry.ConfigRef;
+import net.mat0u5.matlib.utils.other.Time;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvent;
+import net.minecraft.world.level.gamerules.GameRules;
 
-import static net.mat0u5.lifeseries.Main.currentSession;
-import static net.mat0u5.lifeseries.Main.server;
+import static net.mat0u5.lifeseries.LifeSeries.currentSession;
+import static net.mat0u5.matlib.MatLib.server;
+
 //? if >= 1.20.3
 import net.minecraft.server.ServerTickRateManager;
-//? if <= 1.21.9
-//import net.minecraft.world.level.GameRules;
-//? if > 1.21.9
-import net.minecraft.world.level.gamerules.GameRules;
 //? if >= 26.1
-//import net.minecraft.world.clock.WorldClocks;
+import net.minecraft.world.clock.WorldClocks;
+//? if <= 1.21.11
+//import net.minecraft.network.protocol.game.ClientboundSetTimePacket;
 
 public class TimeDilation extends Wildcard {
     public static float MIN_TICK_RATE = 1;
@@ -35,6 +34,7 @@ public class TimeDilation extends Wildcard {
     public static float MAX_TICK_RATE_NERFED = 30;
 
     public static float MIN_PLAYER_MSPT = 25.0F;
+    public static final ConfigRef<Boolean> START_RAIN = ConfigRef.of(() -> WildLifeConfig.get().WILDCARD_TIMEDILATION_START_RAIN);
 
     public static int updateRate = 100;
     public static int lastDiv = -1;
@@ -62,23 +62,19 @@ public class TimeDilation extends Wildcard {
                 weatherTicksBacklog -= weatherTicks;
                 for (ServerLevel serverLevel : server.getAllLevels()) {
                     //? if <= 1.21.11 {
-                    long newTicks = serverLevel.getDayTime() + weatherTicks;
+                    /*long newTicks = serverLevel.getDayTime() + weatherTicks;
                     serverLevel.setDayTime(newTicks);
-                    //?} else {
-                    /*long newTicks = serverLevel.getOverworldClockTime() + weatherTicks;
+                    *///?} else {
+                    long newTicks = serverLevel.getOverworldClockTime() + weatherTicks;
                     serverLevel.clockManager().setTotalTicks(serverLevel.registryAccess().getOrThrow(WorldClocks.OVERWORLD), newTicks);
-                    *///?}
+                    //?}
                     for (ServerPlayer player : serverLevel.players()) {
-                        //? if <= 1.21.9 {
-                        /*boolean daylightCycle = OtherUtils.getBooleanGameRule(serverLevel, GameRules.RULE_DAYLIGHT);
-                        *///?} else {
                         boolean daylightCycle = OtherUtils.getBooleanGameRule(serverLevel, GameRules.ADVANCE_TIME);
-                         //?}
                         //? if <= 1.21.11 {
-                        player.connection.send(new ClientboundSetTimePacket(serverLevel.getGameTime(), serverLevel.getDayTime(), daylightCycle));
+                        //player.connection.send(new ClientboundSetTimePacket(serverLevel.getGameTime(), serverLevel.getDayTime(), daylightCycle));
                         //?} else {
-                        /*player.connection.send(serverLevel.clockManager().createFullSyncPacket());
-                        *///?}
+                        player.connection.send(serverLevel.clockManager().createFullSyncPacket());
+                        //?}
                     }
                 }
             }
@@ -91,7 +87,7 @@ public class TimeDilation extends Wildcard {
         if (!active) return;
         float sessionPassedTime = currentSession.getPassedTime().diff(activatedAt).getTicks();
         if (sessionPassedTime < 0) return;
-        if (sessionPassedTime > 3600 && sessionPassedTime < 3700 && !isFinale()) OtherUtils.executeCommand("weather clear");
+        if (sessionPassedTime > 3600 && sessionPassedTime < 3700 && !isFinale() && START_RAIN.get()) OtherUtils.executeCommand("weather clear");
         int currentDiv = (int) (((double)currentSession.getPassedTime().getTicks()) / updateRate);
         if (lastDiv != currentDiv) {
             lastDiv = currentDiv;
@@ -102,7 +98,7 @@ public class TimeDilation extends Wildcard {
                 if (progress >= 1 && !Callback.allWildcardsPhaseReached) {
                     deactivate();
                     WildcardManager.fadedWildcard();
-                    NetworkHandlerServer.sendUpdatePackets();
+                    LifeSeriesNetworkHandlerServer.sendUpdatePackets();
                     return;
                 }
             }
@@ -133,17 +129,18 @@ public class TimeDilation extends Wildcard {
         setWorldSpeed(NORMAL_TICK_RATE);
         lastDiv = -1;
         OtherUtils.executeCommand("/execute as @e[type=minecraft:creeper] run data modify entity @s Fuse set value 30s");
+        if (!isFinale() && START_RAIN.get()) OtherUtils.executeCommand("weather clear");
     }
 
     @Override
     public void activate() {
-        if (!isFinale()) TaskScheduler.scheduleTask(50, () -> OtherUtils.executeCommand("weather rain"));
+        if (!isFinale() && START_RAIN.get()) TaskScheduler.scheduleTask(50, () -> OtherUtils.executeCommand("weather rain"));
         TaskScheduler.scheduleTask(115, () -> {
             activatedAt = currentSession.getPassedTime().add(Time.seconds(20));
             lastDiv = -1;
-            PlayerUtils.playSoundToPlayers(PlayerUtils.getAllPlayers(), SoundEvent.createVariableRangeEvent(IdentifierHelper.vanilla("wildlife_time_slow_down")));
+            ModifiableSound.WILDLIFE_TIME_SLOW_DOWN.broadcast();
             slowlySetWorldSpeed(getMinTickRate(), 18);
-            if (!isFinale() && getMinTickRate() <= 4) TaskScheduler.scheduleTask(18, () -> NetworkHandlerServer.sendLongPackets(PacketNames.TIME_DILATION, System.currentTimeMillis()));
+            if (!isFinale() && getMinTickRate() <= 4) TaskScheduler.scheduleTask(18, () -> SimplePackets.TIME_DILATION.sendToAllClients(System.currentTimeMillis()));
             TaskScheduler.scheduleTask(19, super::activate);
         });
     }
@@ -176,8 +173,8 @@ public class TimeDilation extends Wildcard {
         ServerTickRateManager serverTickManager = server.tickRateManager();
         return serverTickManager.tickrate();
         //?} else {
-        /*return 20;
-        *///?}
+        //return 20;
+        //?}
     }
 
     private static void adjustCreeperFuseTimes() {

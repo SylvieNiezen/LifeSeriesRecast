@@ -1,10 +1,11 @@
 package net.mat0u5.lifeseries.mixin;
 
-import net.mat0u5.lifeseries.Main;
+import dev.kikugie.fletching_table.annotation.MixinEnvironment;
+import net.mat0u5.lifeseries.LifeSeries;
+import net.mat0u5.lifeseries.seasons.season.Season;
 import net.mat0u5.lifeseries.seasons.season.doublelife.DoubleLife;
 import net.mat0u5.lifeseries.utils.interfaces.IHungerManager;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.food.FoodData;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -13,9 +14,14 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-import static net.mat0u5.lifeseries.Main.currentSeason;
+import static net.mat0u5.lifeseries.LifeSeries.currentSeason;
+import static net.mat0u5.lifeseries.LifeSeries.currentSession;
+
+//? if <= 1.21
+//import net.minecraft.world.entity.player.Player;
 
 @Mixin(value = FoodData.class, priority = 1)
+@MixinEnvironment(type = MixinEnvironment.Env.MAIN)
 public class HungerManagerMixin implements IHungerManager {
     @Shadow
     private int foodLevel;
@@ -54,27 +60,31 @@ public class HungerManagerMixin implements IHungerManager {
     @Unique
     private float ls$prevSaturationLevel;
 
-    @Inject(method = "tick", at = @At("HEAD"))
+    @Inject(method = "tick", at = @At("HEAD"), cancellable = true)
     //? if <= 1.21 {
     /*private void updateHead(Player player, CallbackInfo ci) {
-    *///?} else {
-    private void updateHead(ServerPlayer player, CallbackInfo ci) {
-    //?}
-        if (!Main.isLogicalSide() || Main.modDisabled()) return;
+        if (LifeSeries.isClientOrDisabled()) return;
         if (player instanceof ServerPlayer serverPlayer) {
+            if (Season.ONLY_LOSE_HUNGER_IN_SESSION && !currentSession.statusStarted()) ci.cancel();
             this.ls$player = serverPlayer;
         }
+    *///?} else {
+    private void updateHead(ServerPlayer player, CallbackInfo ci) {
+        if (LifeSeries.isClientOrDisabled()) return;
+        if (Season.ONLY_LOSE_HUNGER_IN_SESSION && !currentSession.statusStarted()) ci.cancel();
+        this.ls$player = player;
+    //?}
         ls$prevFoodLevel = this.foodLevel;
         ls$prevSaturationLevel = this.saturationLevel;
     }
 
     @Inject(method = "tick", at = @At("TAIL"))
     //? if <= 1.21 {
-    /*private void updateTail(Player player, CallbackInfo ci) {
-    *///?} else {
+    //private void updateTail(Player player, CallbackInfo ci) {
+    //?} else {
     private void updateTail(ServerPlayer player, CallbackInfo ci) {
     //?}
-        if (!Main.isLogicalSide() || Main.modDisabled()) return;
+        if (LifeSeries.isClientOrDisabled()) return;
         if (ls$prevFoodLevel != foodLevel || ls$prevSaturationLevel != saturationLevel) {
             ls$emitUpdate();
         }
@@ -104,7 +114,7 @@ public class HungerManagerMixin implements IHungerManager {
 
     @Unique
     private void ls$emitUpdate() {
-        if (!Main.isLogicalSide() || ls$player == null || Main.modDisabled()) return;
+        if (LifeSeries.isClientOrDisabled() || ls$player == null) return;
         if (currentSeason instanceof DoubleLife doubleLife) {
             doubleLife.updateFoodFrom(ls$player);
         }

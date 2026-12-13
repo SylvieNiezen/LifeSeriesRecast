@@ -1,20 +1,26 @@
 package net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.superpowers.superpower;
 
-import net.fabricmc.fabric.api.networking.v1.PlayerLookup;
-import net.mat0u5.lifeseries.network.NetworkHandlerServer;
+import net.mat0u5.lifeseries.network.LifeSeriesNetworkHandlerServer;
 import net.mat0u5.lifeseries.registries.MobRegistry;
+import net.mat0u5.lifeseries.seasons.season.wildlife.WildLifeConfig;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.superpowers.Superpowers;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.superpowers.ToggleableSuperpower;
-import net.mat0u5.lifeseries.utils.other.Time;
+import net.mat0u5.lifeseries.utils.interfaces.IPlayer;
+import net.mat0u5.matlib.config.entry.ConfigRef;
+import net.mat0u5.matlib.utils.other.Time;
 import net.minecraft.network.protocol.game.ClientboundSetPassengersPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.level.ChunkPos;
 
 import java.util.List;
 
 public class SuperPunch extends ToggleableSuperpower {
+    public static final ConfigRef<Double> KNOCKBACK_STRENGTH = ConfigRef.of(() -> WildLifeConfig.get().WILDCARD_SUPERPOWERS_SUPER_PUNCH_KNOCKBACK_STRENGTH);
+    public static final ConfigRef<Double> THORNS_DAMAGE = ConfigRef.of(() -> WildLifeConfig.get().WILDCARD_SUPERPOWERS_SUPER_PUNCH_THORNS_DAMAGE);
+    public static int COOLDOWN_MILLIS = 1000;
     private Time timer = Time.zero();
     private Entity riding = null;
     private static final List<EntityType<?>> bannedSittingEntities = List.of(MobRegistry.SNAIL, MobRegistry.TRIVIA_BOT);
@@ -29,10 +35,15 @@ public class SuperPunch extends ToggleableSuperpower {
     }
 
     @Override
+    public int deactivateCooldownMillis() {
+        return COOLDOWN_MILLIS;
+    }
+
+    @Override
     public void activate() {
         super.activate();
         ServerPlayer player = getPlayer();
-        if (player != null) NetworkHandlerServer.sendVignette(player, -1);
+        if (player != null) LifeSeriesNetworkHandlerServer.sendVignette(player, -1);
     }
 
     @Override
@@ -40,10 +51,11 @@ public class SuperPunch extends ToggleableSuperpower {
         super.deactivate();
         ServerPlayer player = getPlayer();
         if (player != null) {
-            NetworkHandlerServer.sendVignette(player, 0);
+            LifeSeriesNetworkHandlerServer.sendVignette(player, 0);
             if (player.isPassenger()) {
+                Entity vehicle = player.getVehicle();
                 player.removeVehicle();
-                syncEntityPassengers(riding, player.ls$getServerLevel());
+                syncEntityPassengers(vehicle, ((IPlayer) player).ls$getServerLevel());
             }
         }
     }
@@ -58,7 +70,7 @@ public class SuperPunch extends ToggleableSuperpower {
                 player.removeVehicle();
             }
             if (riding != null && !player.isPassenger()) {
-                syncEntityPassengers(riding, player.ls$getServerLevel());
+                syncEntityPassengers(riding, ((IPlayer) player).ls$getServerLevel());
                 riding = null;
             }
         }
@@ -72,7 +84,7 @@ public class SuperPunch extends ToggleableSuperpower {
 
         if (entity.isVehicle()) return;
 
-        ServerLevel riderLevel = rider.ls$getServerLevel();
+        ServerLevel riderLevel = ((IPlayer) rider).ls$getServerLevel();
 
         if (rider.isPassenger()) {
             Entity vehicle = rider.getVehicle();
@@ -82,8 +94,8 @@ public class SuperPunch extends ToggleableSuperpower {
         }
 
         //? if <= 1.21.6 {
-        /*boolean rideResult = rider.startRiding(entity, true);
-        *///?} else {
+        //boolean rideResult = rider.startRiding(entity, true);
+        //?} else {
         boolean rideResult = rider.startRiding(entity, true, true);
         //?}
 
@@ -94,9 +106,15 @@ public class SuperPunch extends ToggleableSuperpower {
     }
 
     private void syncEntityPassengers(Entity entity, ServerLevel level) {
+        if (entity == null || level == null) return;
         ClientboundSetPassengersPacket passengersPacket = new ClientboundSetPassengersPacket(entity);
 
-        for (ServerPlayer trackingPlayer : PlayerLookup.tracking(level, entity.blockPosition())) {
+        //? if <= 1.21.11 {
+        //List<ServerPlayer> players = level.getChunkSource().chunkMap.getPlayers(new ChunkPos(entity.blockPosition()), false);
+        //?} else {
+        List<ServerPlayer> players = level.getChunkSource().chunkMap.getPlayers(ChunkPos.containing(entity.blockPosition()), false);
+        //?}
+        for (ServerPlayer trackingPlayer : players) {
             trackingPlayer.connection.send(passengersPacket);
         }
 

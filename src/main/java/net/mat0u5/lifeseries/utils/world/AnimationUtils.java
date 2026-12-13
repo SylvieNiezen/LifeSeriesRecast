@@ -1,16 +1,17 @@
 package net.mat0u5.lifeseries.utils.world;
 
-import net.mat0u5.lifeseries.network.NetworkHandlerServer;
-import net.mat0u5.lifeseries.utils.enums.PacketNames;
+import net.mat0u5.lifeseries.network.LifeSeriesNetworkHandlerServer;
+import net.mat0u5.lifeseries.network.packets.simple.SimplePackets;
+import net.mat0u5.lifeseries.utils.interfaces.IPlayer;
 import net.mat0u5.lifeseries.utils.other.IdentifierHelper;
 import net.mat0u5.lifeseries.utils.other.TaskScheduler;
-import net.mat0u5.lifeseries.utils.player.PlayerUtils;
+import net.mat0u5.matlib.utils.player.PlayerReference;
+import net.mat0u5.matlib.utils.world.ItemStackUtils;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.protocol.game.ClientboundEntityEventPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvent;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
@@ -35,25 +36,27 @@ public class AnimationUtils {
 
     public static void playRealTotemAnimation(ServerPlayer player) {
         // Visible by other players too
-        player.ls$getServerLevel().broadcastEntityEvent(player, (byte) 35);
+        ((IPlayer) player).ls$getServerLevel().broadcastEntityEvent(player, (byte) 35);
     }
 
     public static void playSecretLifeTotemAnimation(ServerPlayer player, boolean red) {
-        if (NetworkHandlerServer.wasHandshakeSuccessful(player)) {
-            NetworkHandlerServer.sendStringPacket(player, PacketNames.SHOW_TOTEM, red ? "task_red" : "task");
-            PlayerUtils.playSoundToPlayer(player, SoundEvent.createVariableRangeEvent(IdentifierHelper.parse("secretlife_task_totem")));
+        if (player == null) return;
+        if (LifeSeriesNetworkHandlerServer.wasHandshakeSuccessful(player)) {
+            SimplePackets.SHOW_TOTEM.sendToClient(red ? "task_red" : "task", player);
             return;
         }
 
         ItemStack totemItem = getSecretLifeTotemItem(red);
         ItemStack mainhandItem = player.getMainHandItem().copy();
         player.setItemInHand(InteractionHand.MAIN_HAND, totemItem);
+        PlayerReference ref = PlayerReference.of(player);
         TaskScheduler.scheduleTask(1, () -> {
-            player.connection.send(new ClientboundEntityEventPacket(player, (byte) 35));
-            PlayerUtils.playSoundToPlayer(player, SoundEvent.createVariableRangeEvent(IdentifierHelper.parse("secretlife_task_totem")));
+            ServerPlayer playerNew = ref.get();
+            if (playerNew != null) playerNew.connection.send(new ClientboundEntityEventPacket(playerNew, (byte) 35));
         });
         TaskScheduler.scheduleTask(2, () -> {
-            player.setItemInHand(InteractionHand.MAIN_HAND, mainhandItem);
+            ServerPlayer playerNew = ref.get();
+            if (playerNew != null) playerNew.setItemInHand(InteractionHand.MAIN_HAND, mainhandItem);
         });
     }
 
@@ -61,24 +64,24 @@ public class AnimationUtils {
         ItemStack totemItem = Items.TOTEM_OF_UNDYING.getDefaultInstance();
         ItemStackUtils.setCustomComponentBoolean(totemItem, "FakeTotem", true);
         //? if <= 1.20.3 {
-        /*ItemStackUtils.setCustomComponentInt(totemItem, "CustomModelData", red ? 2 : 1);
-        *///?} else if <= 1.21 {
-        /*totemItem.set(DataComponents.CUSTOM_MODEL_DATA, new CustomModelData(red ? 2 : 1));
-        *///?} else {
-        totemItem.set(DataComponents.ITEM_MODEL, IdentifierHelper.mod(red ? "task_red_totem" : "task_totem"));
-        //PlaySoundConsumeEffect playSoundEvent = new PlaySoundConsumeEffect(RegistryEntry.of(SoundEvent.of(Identifier.of("secretlife_task_totem"))));
-        //totemItem.set(DataComponentTypes.DEATH_PROTECTION, new DeathProtectionComponent(List.of(playSoundEvent)));
+        //ItemStackUtils.setCustomComponentInt(totemItem, "CustomModelData", red ? 2 : 1);
+        //?} else if <= 1.21 {
+        //totemItem.set(DataComponents.CUSTOM_MODEL_DATA, new CustomModelData(red ? 2 : 1));
+        //?} else {
+        totemItem.set(DataComponents.ITEM_MODEL, IdentifierHelper.lifeseries(red ? "task_red_totem" : "task_totem"));
         //?}
         return totemItem;
     }
 
     public static void createSpiral(ServerPlayer player, int duration) {
         spiralDuration = duration;
-        TaskScheduler.scheduleTask(1, () -> startSpiral(player));
+        PlayerReference ref = PlayerReference.of(player);
+        TaskScheduler.scheduleTask(1, () -> startSpiral(ref.get()));
     }
 
     private static void startSpiral(ServerPlayer player) {
-        TaskScheduler.scheduleTask(1, () -> runSpiralStep(player, 0));
+        PlayerReference ref = PlayerReference.of(player);
+        TaskScheduler.scheduleTask(1, () -> runSpiralStep(ref.get(), 0));
     }
 
     private static void runSpiralStep(ServerPlayer player, int step) {
@@ -90,12 +93,13 @@ public class AnimationUtils {
         processSpiral(player, step+3);
 
         if (step <= spiralDuration) {
-            TaskScheduler.scheduleTask(1, () -> runSpiralStep(player, step + 4));
+            PlayerReference ref = PlayerReference.of(player);
+            TaskScheduler.scheduleTask(1, () -> runSpiralStep(ref.get(), step + 4));
         }
     }
 
     private static void processSpiral(ServerPlayer player, int step) {
-        ServerLevel level = player.ls$getServerLevel();
+        ServerLevel level = ((IPlayer) player).ls$getServerLevel();
         double x = player.getX();
         double z = player.getZ();
         double yStart = player.getY();
@@ -185,8 +189,8 @@ public class AnimationUtils {
 
                     // Create the particle effect with the generated color and size
                     //? if <= 1.21 {
-                    /*DustParticleOptions particleEffect = new DustParticleOptions(color, 1.0f);
-                    *///?} else
+                    //DustParticleOptions particleEffect = new DustParticleOptions(color, 1.0f);
+                    //?} else
                     DustParticleOptions particleEffect = new DustParticleOptions(new Color(color.x, color.y, color.z).getRGB(), 1.0f);
 
                     // Spawn particle with random offset

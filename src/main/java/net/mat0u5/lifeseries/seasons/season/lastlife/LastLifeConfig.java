@@ -1,12 +1,11 @@
 package net.mat0u5.lifeseries.seasons.season.lastlife;
 
-import net.mat0u5.lifeseries.Main;
-import net.mat0u5.lifeseries.config.ConfigManager;
-import net.mat0u5.lifeseries.utils.other.TextUtils;
+import net.mat0u5.lifeseries.config.SeasonConfig;
+import net.mat0u5.lifeseries.seasons.season.Seasons;
 
 import java.util.List;
 
-public class LastLifeConfig extends ConfigManager {
+public class LastLifeConfig extends SeasonConfig {
     public static final List<String> BLACKLISTED_ITEMS = List.of(
             "lectern",
             "bookshelf",
@@ -14,15 +13,7 @@ public class LastLifeConfig extends ConfigManager {
             //? if >= 1.21
             "mace",
             "end_crystal",
-            "leather_helmet",
-            "chainmail_helmet",
-            "golden_helmet",
-            "iron_helmet",
-            "diamond_helmet",
-            "netherite_helmet",
-            "turtle_helmet",
-            //? if >= 1.21.9
-            "copper_helmet",
+            "#minecraft:head_armor",
             "elytra"
     );
 
@@ -37,8 +28,8 @@ public class LastLifeConfig extends ConfigManager {
             "fire_aspect",
             "knockback",
             //? if <= 1.20.3 {
-            /*"sweeping",
-            *///?} else {
+            //"sweeping",
+            //?} else {
             "sweeping_edge",
             //?}
 
@@ -65,18 +56,13 @@ public class LastLifeConfig extends ConfigManager {
 
 
     public LastLifeConfig() {
-        super("./config/"+ Main.MOD_ID,"lastlife.properties");
-    }
-
-    @Override
-    public void instantiateProperties() {
-        CUSTOM_ENCHANTER_ALGORITHM.defaultValue = true;
-        BLACKLIST_ITEMS.defaultValue = TextUtils.formatString("[{}]", BLACKLISTED_ITEMS);
-        BLACKLIST_BLOCKS.defaultValue = TextUtils.formatString("[{}]", BLACKLISTED_BLOCKS);
-        BLACKLIST_CLAMPED_ENCHANTS_LEVEL_1.defaultValue = TextUtils.formatString("[{}]", CLAMPED_ENCHANTMENTS);
-        GIVELIFE_COMMAND_ENABLED.defaultValue = true;
-        BOOGEYMAN.defaultValue = true;
-        LIVES_RANDOMIZE.defaultValue = true;
-        super.instantiateProperties();
+        super(Seasons.LAST_LIFE);
+        CUSTOM_ENCHANTER_ALGORITHM.defaultValue(true);
+        BLACKLIST_ITEMS.defaultValue(BLACKLISTED_ITEMS);
+        BLACKLIST_BLOCKS.defaultValue(BLACKLISTED_BLOCKS);
+        BLACKLIST_CLAMPED_ENCHANTS_LEVEL_1.defaultValue(CLAMPED_ENCHANTMENTS);
+        GIVELIFE_COMMAND_ENABLED.defaultValue(true);
+        BOOGEYMAN.defaultValue(true);
+        LIVES_RANDOMIZE.defaultValue(true);
     }
 }

@@ -1,20 +1,17 @@
 package net.mat0u5.lifeseries.mixin;
 
-import net.mat0u5.lifeseries.Main;
+import dev.kikugie.fletching_table.annotation.MixinEnvironment;
+import net.mat0u5.lifeseries.LifeSeries;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.superpowers.Superpowers;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.superpowers.SuperpowersWildcard;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownEnderpearl;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
 
-//? if <= 1.21.9 {
-/*import net.minecraft.world.entity.projectile.ThrownEnderpearl;
-*///?} else {
-import net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownEnderpearl;
-//?}
-
 @Mixin(value = ThrownEnderpearl.class, priority = 1)
+@MixinEnvironment(type = MixinEnvironment.Env.MAIN)
 public class ThrownEnderpearlMixin {
 
     //? if <= 1.21 {
@@ -31,7 +28,7 @@ public class ThrownEnderpearlMixin {
     )
     //?}
         private float onTargetDamaged(float amount) {
-        if (!Main.isLogicalSide() || Main.modDisabled()) return amount;
+        if (LifeSeries.isClientOrDisabled()) return amount;
         ThrownEnderpearl pearl = (ThrownEnderpearl) (Object) this;
         if (!(pearl.getOwner() instanceof ServerPlayer owner)) return amount;
         if (!SuperpowersWildcard.hasActivePower(owner, Superpowers.TELEPORTATION)) return amount;

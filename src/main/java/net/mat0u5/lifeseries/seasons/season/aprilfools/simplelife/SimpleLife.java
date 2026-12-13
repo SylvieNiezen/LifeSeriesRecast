@@ -1,15 +1,18 @@
 package net.mat0u5.lifeseries.seasons.season.aprilfools.simplelife;
 
-import net.mat0u5.lifeseries.config.ConfigManager;
+import net.mat0u5.lifeseries.config.SeasonConfig;
 import net.mat0u5.lifeseries.seasons.season.Seasons;
 import net.mat0u5.lifeseries.seasons.season.thirdlife.ThirdLife;
-import net.mat0u5.lifeseries.utils.world.LevelUtils;
+import net.mat0u5.matlib.utils.world.LevelUtils;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.entity.*;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.SpawnPlacements;
 import net.minecraft.world.entity.ai.village.poi.PoiManager;
 import net.minecraft.world.entity.ai.village.poi.PoiTypes;
+import net.minecraft.world.entity.animal.equine.TraderLlama;
+import net.minecraft.world.entity.npc.wanderingtrader.WanderingTrader;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.trading.MerchantOffer;
@@ -27,14 +30,12 @@ import java.util.Random;
 import net.minecraft.world.level.NaturalSpawner;
 *///?} else {
 import net.minecraft.world.item.trading.ItemCost;
+import net.minecraft.world.entity.SpawnPlacementType;
 //?}
-
-//? if <= 1.21.9 {
-/*import net.minecraft.world.entity.animal.horse.TraderLlama;
-import net.minecraft.world.entity.npc.WanderingTrader;
-*///?} else {
-import net.minecraft.world.entity.animal.equine.TraderLlama;
-import net.minecraft.world.entity.npc.wanderingtrader.WanderingTrader;
+//? if <= 26.1 {
+//import net.minecraft.world.entity.EntityType;
+//?} else {
+import net.minecraft.world.entity.EntityTypes;
 //?}
 
 public class SimpleLife extends ThirdLife {
@@ -46,7 +47,7 @@ public class SimpleLife extends ThirdLife {
     }
 
     @Override
-    public ConfigManager createConfig() {
+    public SeasonConfig createConfig() {
         return new SimpleLifeConfig();
     }
 
@@ -91,7 +92,7 @@ public class SimpleLife extends ThirdLife {
             BlockPos blockPos2 = (BlockPos)optional.orElse(blockPos);
             BlockPos blockPos3 = this.getNearbySpawnPos(level, blockPos2, 64);
             if (blockPos3 != null && this.doesNotSuffocateAt(level, blockPos3)) {
-                WanderingTrader wanderingTraderEntity = LevelUtils.spawnEntity(EntityType.WANDERING_TRADER, level, blockPos3);
+                WanderingTrader wanderingTraderEntity = LevelUtils.spawnEntity(EntityTypes.WANDERING_TRADER, level, blockPos3);
                 if (wanderingTraderEntity != null) {
                     for(int j = 0; j < 2; ++j) {
                         this.spawnLlama(level, wanderingTraderEntity, 4);
@@ -140,7 +141,7 @@ public class SimpleLife extends ThirdLife {
     private void spawnLlama(ServerLevel level, WanderingTrader wanderingTrader, int range) {
         BlockPos blockPos = this.getNearbySpawnPos(level, wanderingTrader.blockPosition(), range);
         if (blockPos != null) {
-            TraderLlama traderLlamaEntity = LevelUtils.spawnEntity(EntityType.TRADER_LLAMA, level, blockPos);
+            TraderLlama traderLlamaEntity = LevelUtils.spawnEntity(EntityTypes.TRADER_LLAMA, level, blockPos);
             if (traderLlamaEntity != null) {
                 traderLlamaEntity.setLeashedTo(wanderingTrader, true);
             }
@@ -150,7 +151,7 @@ public class SimpleLife extends ThirdLife {
     private BlockPos getNearbySpawnPos(LevelReader world, BlockPos pos, int range) {
         BlockPos blockPos = null;
         //? if > 1.20.3 {
-        SpawnPlacementType spawnLocation = SpawnPlacements.getPlacementType(EntityType.WANDERING_TRADER);
+        SpawnPlacementType spawnLocation = SpawnPlacements.getPlacementType(EntityTypes.WANDERING_TRADER);
         //?}
 
         for(int i = 0; i < 10; ++i) {
@@ -159,9 +160,9 @@ public class SimpleLife extends ThirdLife {
             int l = world.getHeight(Heightmap.Types.WORLD_SURFACE, j, k);
             BlockPos blockPos2 = new BlockPos(j, l, k);
             //? if <= 1.20.3 {
-            /*if (NaturalSpawner.isSpawnPositionOk(SpawnPlacements.Type.ON_GROUND, world, blockPos2, EntityType.WANDERING_TRADER)) {
-            *///?} else {
-            if (spawnLocation.isSpawnPositionOk(world, blockPos2, EntityType.WANDERING_TRADER)) {
+            //if (NaturalSpawner.isSpawnPositionOk(SpawnPlacements.Type.ON_GROUND, world, blockPos2, EntityTypes.WANDERING_TRADER)) {
+            //?} else {
+            if (spawnLocation.isSpawnPositionOk(world, blockPos2, EntityTypes.WANDERING_TRADER)) {
             //?}
                 blockPos = blockPos2;
                 break;

@@ -1,14 +1,16 @@
 package net.mat0u5.lifeseries.entity.snail.server;
 
+import net.mat0u5.lifeseries.config.modifiable.ModifiableSound;
 import net.mat0u5.lifeseries.entity.snail.Snail;
 import net.mat0u5.lifeseries.entity.snail.goal.MiningNavigation;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.snails.Snails;
+import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.trivia.TriviaWildcard;
+import net.mat0u5.lifeseries.utils.other.OtherUtils;
 import net.mat0u5.lifeseries.utils.world.AnimationUtils;
-import net.mat0u5.lifeseries.utils.world.LevelUtils;
+import net.mat0u5.matlib.utils.world.LevelUtils;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -20,18 +22,15 @@ import net.minecraft.world.entity.ai.navigation.PathNavigation;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.pathfinder.Path;
+import net.minecraft.world.level.pathfinder.PathType;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Objects;
-//? if <= 1.20.3 {
-/*import net.minecraft.world.level.pathfinder.BlockPathTypes;
-*///?} else {
-import net.minecraft.world.level.pathfinder.PathType;
-//?}
 
 @SuppressWarnings("resource")
 public class SnailPathfinding {
@@ -149,7 +148,7 @@ public class SnailPathfinding {
                 snail.setOnGround(wasOnGround);
             }
 
-            cachedCanPathOnGround =  groundPath != null && groundPath.getEndNode() != null && groundPath.getEndNode().asBlockPos().getCenter().distanceTo(targetPos) < 2;
+            cachedCanPathOnGround =  groundPath != null && groundPath.getEndNode() != null && OtherUtils.getCenter(groundPath.getEndNode().asBlockPos()).distanceTo(targetPos) < 2;
         }
         else {
             cachedCanPathOnGround = false;
@@ -157,7 +156,7 @@ public class SnailPathfinding {
 
         if (!cachedCanPathOnGround) {
             Path flyingPath = flyingNavigation.createPath(target, 0);
-            cachedCanPathFlying =  flyingPath != null && flyingPath.getEndNode() != null && flyingPath.getEndNode().asBlockPos().getCenter().distanceTo(targetPos) < 2;
+            cachedCanPathFlying =  flyingPath != null && flyingPath.getEndNode() != null && OtherUtils.getCenter(flyingPath.getEndNode().asBlockPos()).distanceTo(targetPos) < 2;
         }
         else {
             cachedCanPathFlying = true;
@@ -170,6 +169,11 @@ public class SnailPathfinding {
         if (block.is(Blocks.LAVA)) return false;
         if (block.is(Blocks.WATER)) return false;
         if (block.is(Blocks.POWDER_SNOW)) return false;
+        boolean isWaterlogged = block.hasProperty(BlockStateProperties.WATERLOGGED) && block.getValue(BlockStateProperties.WATERLOGGED);
+        if (isWaterlogged) {
+            return false;
+        }
+
         return true;
     }
 
@@ -193,12 +197,7 @@ public class SnailPathfinding {
     @Nullable
     public BlockPos getGroundBlock() {
         Vec3 startPos = snail.position();
-        //? if <= 1.21 {
-        /*int minY = snail.level().getMinBuildHeight();
-        *///?} else {
-        int minY = snail.level().getMinY();
-        //?}
-        Vec3 endPos = new Vec3(startPos.x(), minY, startPos.z());
+        Vec3 endPos = new Vec3(startPos.x(), snail.level().getMinY(), startPos.z());
 
         BlockHitResult result = snail.level().clip(
                 new ClipContext(
@@ -206,6 +205,24 @@ public class SnailPathfinding {
                         endPos,
                         ClipContext.Block.COLLIDER,
                         ClipContext.Fluid.NONE,
+                        snail
+                )
+        );
+        if (result.getType() == HitResult.Type.MISS) return null;
+        return result.getBlockPos();
+    }
+
+    @Nullable
+    public BlockPos getGroundBlockOrFluid() {
+        Vec3 startPos = snail.position();
+        Vec3 endPos = new Vec3(startPos.x(), snail.level().getMinY(), startPos.z());
+
+        BlockHitResult result = snail.level().clip(
+                new ClipContext(
+                        startPos,
+                        endPos,
+                        ClipContext.Block.COLLIDER,
+                        ClipContext.Fluid.ANY,
                         snail
                 )
         );
@@ -221,6 +238,7 @@ public class SnailPathfinding {
 
     public void fakeTeleportNearPlayer(double minDistanceFromPlayer) {
         if (snail.level() instanceof ServerLevel level) {
+            boolean fromTrivia = snail.isFromTrivia();
             Entity boundEntity = snail.serverData.getBoundEntity();
             ServerPlayer boundPlayer = snail.serverData.getBoundPlayer();
             if (boundEntity == null || boundPlayer == null) return;
@@ -228,17 +246,17 @@ public class SnailPathfinding {
                 if (!snail.serverData.shouldPathfind()) return;
                 BlockPos tpTo = getBlockPosNearTarget(boundEntity, minDistanceFromPlayer);
                 if (tpTo == null) return;
-                //? if <= 1.20.2 {
-                /*level.playSound(null, snail.getX(), snail.getY(), snail.getZ(), SoundEvents.ENDERMAN_TELEPORT, snail.getSoundSource(), snail.soundVolume(), snail.getVoicePitch());
-                entityWorld.playSound(null, tpTo.getX(), tpTo.getY(), tpTo.getZ(), SoundEvents.ENDERMAN_TELEPORT, snail.getSoundSource(), snail.soundVolume(), snail.getVoicePitch());
-                *///?} else {
-                level.playSound(null, snail.getX(), snail.getY(), snail.getZ(), SoundEvents.PLAYER_TELEPORT, snail.getSoundSource(), snail.soundVolume(), snail.getVoicePitch());
-                entityWorld.playSound(null, tpTo.getX(), tpTo.getY(), tpTo.getZ(), SoundEvents.PLAYER_TELEPORT, snail.getSoundSource(), snail.soundVolume(), snail.getVoicePitch());
-                //?}
+                level.playSound(null, snail.getX(), snail.getY(), snail.getZ(), ModifiableSound.WILDLIFE_SNAIL_TELEPORT.get(), snail.getSoundSource(), snail.soundVolume(), snail.getVoicePitch());
+                entityWorld.playSound(null, tpTo.getX(), tpTo.getY(), tpTo.getZ(), ModifiableSound.WILDLIFE_SNAIL_TELEPORT.get(), snail.getSoundSource(), snail.soundVolume(), snail.getVoicePitch());
                 AnimationUtils.spawnTeleportParticles(level, snail.position());
-                AnimationUtils.spawnTeleportParticles(entityWorld, tpTo.getCenter());
+                AnimationUtils.spawnTeleportParticles(entityWorld, OtherUtils.getCenter(tpTo));
                 snail.serverData.despawn();
-                Snails.spawnSnailFor(boundPlayer, tpTo);
+                if (!fromTrivia) {
+                    Snails.spawnSnailFor(boundPlayer, tpTo);
+                }
+                else {
+                    TriviaWildcard.spawnTriviaSnailFor(boundPlayer, tpTo);
+                }
             }
         }
     }
@@ -302,62 +320,48 @@ public class SnailPathfinding {
     }
 
     public void setNavigationFlying() {
-        //? if <= 1.20.3 {
-        /*snail.setPathfindingMalus(BlockPathTypes.BLOCKED, -1);
-        snail.setPathfindingMalus(BlockPathTypes.TRAPDOOR, -1);
-        snail.setPathfindingMalus(BlockPathTypes.WALKABLE_DOOR, -1);
-        snail.setPathfindingMalus(BlockPathTypes.DOOR_OPEN, -1);
-        snail.setPathfindingMalus(BlockPathTypes.UNPASSABLE_RAIL, 0);
-        snail.setPathfindingMalus(BlockPathTypes.FENCE, -1);
-        snail.setPathfindingMalus(BlockPathTypes.DAMAGE_OTHER, 0);
-        snail.setPathfindingMalus(BlockPathTypes.DANGER_OTHER, 0);
-        snail.setPathfindingMalus(BlockPathTypes.WALKABLE, 0);
-        snail.setPathfindingMalus(BlockPathTypes.OPEN, 0);
-        *///?} else {
         snail.setPathfindingMalus(PathType.BLOCKED, -1);
         snail.setPathfindingMalus(PathType.TRAPDOOR, -1);
-        snail.setPathfindingMalus(PathType.DANGER_TRAPDOOR, -1);
         snail.setPathfindingMalus(PathType.WALKABLE_DOOR, -1);
         snail.setPathfindingMalus(PathType.DOOR_OPEN, -1);
         snail.setPathfindingMalus(PathType.UNPASSABLE_RAIL, 0);
         snail.setPathfindingMalus(PathType.FENCE, -1);
-        snail.setPathfindingMalus(PathType.DAMAGE_OTHER, 0);
-        snail.setPathfindingMalus(PathType.DANGER_OTHER, 0);
         snail.setPathfindingMalus(PathType.WALKABLE, 0);
         snail.setPathfindingMalus(PathType.OPEN, 0);
+        //? if <= 1.21.11 {
+        /*//? if >= 1.20.3
+        snail.setPathfindingMalus(PathType.DANGER_TRAPDOOR, -1);
+        snail.setPathfindingMalus(PathType.DAMAGE_OTHER, 0);
+        snail.setPathfindingMalus(PathType.DANGER_OTHER, 0);
+        *///?} else {
+        snail.setPathfindingMalus(PathType.ON_TOP_OF_TRAPDOOR, -1);
+        snail.setPathfindingMalus(PathType.DAMAGING, 0);
+        snail.setPathfindingMalus(PathType.DAMAGING_IN_NEIGHBOR, 0);
         //?}
         snail.setNavigation(flyingNavigation);
         updateNavigationTarget();
     }
 
     public void setNavigationWalking() {
-        //? if <= 1.20.3 {
-        /*snail.setPathfindingMalus(BlockPathTypes.BLOCKED, -1);
-        snail.setPathfindingMalus(BlockPathTypes.TRAPDOOR, -1);
-        snail.setPathfindingMalus(BlockPathTypes.WALKABLE_DOOR, -1);
-        snail.setPathfindingMalus(BlockPathTypes.DOOR_OPEN, -1);
-        snail.setPathfindingMalus(BlockPathTypes.WATER, 8);
-        snail.setPathfindingMalus(BlockPathTypes.UNPASSABLE_RAIL, 0);
-
-        snail.setPathfindingMalus(BlockPathTypes.FENCE, 0);
-        snail.setPathfindingMalus(BlockPathTypes.DAMAGE_OTHER, 0);
-        snail.setPathfindingMalus(BlockPathTypes.DANGER_OTHER, 0);
-        snail.setPathfindingMalus(BlockPathTypes.WALKABLE, 0);
-        snail.setPathfindingMalus(BlockPathTypes.OPEN, 0);
-        *///?} else {
         snail.setPathfindingMalus(PathType.BLOCKED, -1);
         snail.setPathfindingMalus(PathType.TRAPDOOR, -1);
-        snail.setPathfindingMalus(PathType.DANGER_TRAPDOOR, -1);
         snail.setPathfindingMalus(PathType.WALKABLE_DOOR, -1);
         snail.setPathfindingMalus(PathType.DOOR_OPEN, -1);
         snail.setPathfindingMalus(PathType.WATER, 8);
         snail.setPathfindingMalus(PathType.UNPASSABLE_RAIL, 0);
 
         snail.setPathfindingMalus(PathType.FENCE, 0);
-        snail.setPathfindingMalus(PathType.DAMAGE_OTHER, 0);
-        snail.setPathfindingMalus(PathType.DANGER_OTHER, 0);
         snail.setPathfindingMalus(PathType.WALKABLE, 0);
         snail.setPathfindingMalus(PathType.OPEN, 0);
+        //? if <= 1.21.11 {
+        /*//? if >= 1.20.3
+        snail.setPathfindingMalus(PathType.DANGER_TRAPDOOR, -1);
+        snail.setPathfindingMalus(PathType.DAMAGE_OTHER, 0);
+        snail.setPathfindingMalus(PathType.DANGER_OTHER, 0);
+        *///?} else {
+        snail.setPathfindingMalus(PathType.ON_TOP_OF_TRAPDOOR, -1);
+        snail.setPathfindingMalus(PathType.DAMAGING, 0);
+        snail.setPathfindingMalus(PathType.DAMAGING_IN_NEIGHBOR, 0);
         //?}
 
         snail.setNavigation(groundNavigation);
@@ -365,29 +369,23 @@ public class SnailPathfinding {
     }
 
     public void setNavigationMining() {
-        //? if <= 1.20.3 {
-        /*snail.setPathfindingMalus(BlockPathTypes.BLOCKED, 4.0f);
-        snail.setPathfindingMalus(BlockPathTypes.TRAPDOOR, 0);
-        snail.setPathfindingMalus(BlockPathTypes.WALKABLE_DOOR, 0);
-        snail.setPathfindingMalus(BlockPathTypes.DOOR_OPEN, 0);
-        snail.setPathfindingMalus(BlockPathTypes.UNPASSABLE_RAIL, 0);
-        snail.setPathfindingMalus(BlockPathTypes.FENCE, 0);
-        snail.setPathfindingMalus(BlockPathTypes.DAMAGE_OTHER, 0);
-        snail.setPathfindingMalus(BlockPathTypes.DANGER_OTHER, 0);
-        snail.setPathfindingMalus(BlockPathTypes.WALKABLE, 0);
-        snail.setPathfindingMalus(BlockPathTypes.OPEN, 0);
-        *///?} else {
         snail.setPathfindingMalus(PathType.BLOCKED, 4.0f);
         snail.setPathfindingMalus(PathType.TRAPDOOR, 0);
-        snail.setPathfindingMalus(PathType.DANGER_TRAPDOOR, 0);
         snail.setPathfindingMalus(PathType.WALKABLE_DOOR, 0);
         snail.setPathfindingMalus(PathType.DOOR_OPEN, 0);
         snail.setPathfindingMalus(PathType.UNPASSABLE_RAIL, 0);
         snail.setPathfindingMalus(PathType.FENCE, 0);
-        snail.setPathfindingMalus(PathType.DAMAGE_OTHER, 0);
-        snail.setPathfindingMalus(PathType.DANGER_OTHER, 0);
         snail.setPathfindingMalus(PathType.WALKABLE, 0);
         snail.setPathfindingMalus(PathType.OPEN, 0);
+        //? if <= 1.21.11 {
+        /*//? if >= 1.20.3
+        snail.setPathfindingMalus(PathType.DANGER_TRAPDOOR, -1);
+        snail.setPathfindingMalus(PathType.DAMAGE_OTHER, 0);
+        snail.setPathfindingMalus(PathType.DANGER_OTHER, 0);
+        *///?} else {
+        snail.setPathfindingMalus(PathType.ON_TOP_OF_TRAPDOOR, -1);
+        snail.setPathfindingMalus(PathType.DAMAGING, 0);
+        snail.setPathfindingMalus(PathType.DAMAGING_IN_NEIGHBOR, 0);
         //?}
         snail.setNavigation(miningNavigation);
         updateNavigationTarget();
@@ -420,8 +418,8 @@ public class SnailPathfinding {
             }
             if (speedMultiplier != lastSpeedMultiplier) {
                 lastSpeedMultiplier = speedMultiplier;
-                double movementSpeed = Snail.MOVEMENT_SPEED * speedMultiplier * Snail.GLOBAL_SPEED_MULTIPLIER;
-                double flyingSpeed = Snail.FLYING_SPEED * speedMultiplier * Snail.GLOBAL_SPEED_MULTIPLIER;
+                double movementSpeed = Snail.MOVEMENT_SPEED * speedMultiplier * Snail.GLOBAL_SPEED_MULTIPLIER.get();
+                double flyingSpeed = Snail.FLYING_SPEED * speedMultiplier * Snail.GLOBAL_SPEED_MULTIPLIER.get();
                 if (snail.serverData.isNerfed()) {
                     movementSpeed *= 0.8;
                     flyingSpeed *= 0.8;
@@ -429,13 +427,8 @@ public class SnailPathfinding {
                 if (movementSpeed < 0.01) movementSpeed = 0.01;
                 if (flyingSpeed < 0.01) flyingSpeed = 0.01;
 
-                //? if <= 1.21 {
-                /*Objects.requireNonNull(snail.getAttribute(Attributes.MOVEMENT_SPEED)).setBaseValue(movementSpeed);
-                Objects.requireNonNull(snail.getAttribute(Attributes.FLYING_SPEED)).setBaseValue(flyingSpeed);
-                *///?} else {
                 Objects.requireNonNull(snail.getAttribute(Attributes.MOVEMENT_SPEED)).setBaseValue(movementSpeed);
                 Objects.requireNonNull(snail.getAttribute(Attributes.FLYING_SPEED)).setBaseValue(flyingSpeed);
-                //?}
             }
         }
     }

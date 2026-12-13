@@ -1,36 +1,28 @@
 package net.mat0u5.lifeseries.seasons.season.secretlife;
 
-import net.mat0u5.lifeseries.Main;
 import net.mat0u5.lifeseries.config.StringListConfig;
 import net.mat0u5.lifeseries.config.StringListManager;
-import net.mat0u5.lifeseries.seasons.session.SessionAction;
+import net.mat0u5.lifeseries.config.modifiable.ModifiableSound;
+import net.mat0u5.lifeseries.config.modifiable.ModifiableText;
 import net.mat0u5.lifeseries.seasons.session.SessionTranscript;
-import net.mat0u5.lifeseries.utils.other.*;
+import net.mat0u5.lifeseries.seasons.subin.SubInManager;
+import net.mat0u5.lifeseries.utils.interfaces.IPlayer;
+import net.mat0u5.lifeseries.utils.other.TaskScheduler;
 import net.mat0u5.lifeseries.utils.player.PlayerUtils;
 import net.mat0u5.lifeseries.utils.world.AnimationUtils;
 import net.mat0u5.lifeseries.utils.world.DatapackIntegration;
-import net.mat0u5.lifeseries.utils.world.ItemSpawner;
-import net.mat0u5.lifeseries.utils.world.ItemStackUtils;
-import net.minecraft.ChatFormatting;
-import net.minecraft.core.BlockPos;
+import net.mat0u5.matlib.config.entry.ConfigRef;
+import net.mat0u5.matlib.utils.player.PlayerListReference;
+import net.mat0u5.matlib.utils.world.ItemStackUtils;
 import net.minecraft.network.chat.Component;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvent;
-import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
-import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.phys.BlockHitResult;
-import net.minecraft.world.phys.Vec3;
-import org.joml.Vector3f;
 
 import java.util.*;
-import java.util.stream.Stream;
 
-import static net.mat0u5.lifeseries.Main.*;
+import static net.mat0u5.lifeseries.LifeSeries.currentSession;
+
 //? if <= 1.20.3 {
 /*import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
@@ -41,33 +33,48 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.server.network.Filterable;
 import net.minecraft.world.item.component.WrittenBookContent;
 //?}
+//? if < 1.20.5
+//import java.util.stream.Stream;
 
 public class TaskManager {
-    public static int EASY_SUCCESS = 20;
-    public static int EASY_FAIL = 0;
-    public static int HARD_SUCCESS = 40;
-    public static int HARD_FAIL = -20;
-    public static int RED_SUCCESS = 10;
-    public static int RED_FAIL = -5;
-    public static double ASSIGN_TASKS_MINUTE = 1;
-    public static boolean BROADCAST_SECRET_KEEPER = false;
-    public static boolean CONSTANT_TASKS = false;
-    public static boolean PUBLIC_TASKS_ON_SUBMIT = false;
-    public static boolean TASKS_NEED_CONFIRMATION = false;
+    public static final ConfigRef<Integer> EASY_SUCCESS = ConfigRef.of(() -> SecretLifeConfig.get().TASK_HEALTH_EASY_PASS);
+    public static final ConfigRef<Integer> EASY_FAIL = ConfigRef.of(() -> SecretLifeConfig.get().TASK_HEALTH_EASY_FAIL);
+    public static final ConfigRef<Integer> HARD_SUCCESS = ConfigRef.of(() -> SecretLifeConfig.get().TASK_HEALTH_HARD_PASS);
+    public static final ConfigRef<Integer> HARD_FAIL = ConfigRef.of(() -> SecretLifeConfig.get().TASK_HEALTH_HARD_FAIL);
+    public static final ConfigRef<Integer> RED_SUCCESS = ConfigRef.of(() -> SecretLifeConfig.get().TASK_HEALTH_RED_PASS);
+    public static final ConfigRef<Integer> RED_FAIL = ConfigRef.of(() -> SecretLifeConfig.get().TASK_HEALTH_RED_FAIL);
+    public static final ConfigRef<Double> ASSIGN_TASKS_MINUTE = ConfigRef.of(() -> SecretLifeConfig.get().ASSIGN_TASKS_MINUTE);
+    public static final ConfigRef<Boolean> BROADCAST_SECRET_KEEPER = ConfigRef.of(() -> SecretLifeConfig.get().BROADCAST_SECRET_KEEPER);
+    public static final ConfigRef<Boolean> CONSTANT_TASKS = ConfigRef.of(() -> SecretLifeConfig.get().CONSTANT_TASKS);
+    public static final ConfigRef<Boolean> PUBLIC_TASKS_ON_SUBMIT = ConfigRef.of(() -> SecretLifeConfig.get().BROADCAST_TASKS_WHEN_SUBMITTED);
+    public static final ConfigRef<Boolean> TASKS_NEED_CONFIRMATION = ConfigRef.of(() -> SecretLifeConfig.get().TASKS_NEED_CONFIRMATION);
+    public static ConfigRef<Boolean> GUESS_TASKS = ConfigRef.of(() -> SecretLifeConfig.get().GUESS_TASKS);
+    public static ConfigRef<Boolean> GUESS_TASKS_PUBLIC = ConfigRef.of(() -> SecretLifeConfig.get().GUESS_TASKS_PUBLIC);
+    public static ConfigRef<Integer> GUESS_TASKS_LIFE_GUESSER_MIN = ConfigRef.of(() -> SecretLifeConfig.get().GUESS_TASKS_LIFE_GUESSER_MIN);
+    public static ConfigRef<Integer> GUESS_TASKS_LIFE_GUESSER_MAX = ConfigRef.of(() -> SecretLifeConfig.get().GUESS_TASKS_LIFE_GUESSER_MAX);
+    public static ConfigRef<Integer> GUESS_TASKS_LIFE_GUESSED_MIN = ConfigRef.of(() -> SecretLifeConfig.get().GUESS_TASKS_LIFE_GUESSED_MIN);
 
-    public static BlockPos successButtonPos;
-    public static BlockPos rerollButtonPos;
-    public static BlockPos failButtonPos;
-    public static BlockPos itemSpawnerPos;
+    // Fraction of the tasks to keep as used when resetting happens.
+    public static double RECENT_TASK_PERCENTAGE = 0.5;
     public static boolean tasksChosen = false;
-    public static List<UUID> tasksChosenFor = new ArrayList<>();
-    public static List<UUID> submittedOrFailed = new ArrayList<>();
-    public static boolean secretKeeperBeingUsed = false;
-    public static int secretKeeperBeingUsedFor = 0;
+    public static Set<UUID> tasksChosenFor = new HashSet<>();
+    public static Set<UUID> submittedOrFailed = new HashSet<>();
     public static StringListConfig usedTasksConfig;
     public static SecretLifeLocationConfig locationsConfig;
     public static Map<UUID, Task> preAssignedTasks = new HashMap<>();
+    public static Map<UUID, String> appendTask = new HashMap<>();
     public static Map<UUID, Task> assignedTasks = new HashMap<>();
+    public static Set<UUID> infectedPlayers = new HashSet<>();
+    public static Map<UUID, List<TaskGuess>> taskGuesses = new HashMap<>();
+
+    public static class TaskGuess {
+        final UUID player;
+        Boolean confirmed;
+        public TaskGuess(UUID player, Boolean confirmed) {
+            this.player = player;
+            this.confirmed = confirmed;
+        }
+    }
 
     public static List<String> easyTasks;
     public static List<String> hardTasks;
@@ -76,20 +83,9 @@ public class TaskManager {
     public static List<String> hardTasks_all;
     public static List<String> redTasks_all;
     public static final Random rnd = new Random();
-    public static List<UUID> pendingConfirmationTasks = new ArrayList<>();
-
-    public static SessionAction getActionChooseTasks() {
-        return new SessionAction(Time.minutes(ASSIGN_TASKS_MINUTE), "Assign Tasks") {
-            @Override
-            public void trigger() {
-                chooseTasks(livesManager.getAlivePlayers(), null);
-                tasksChosen = true;
-            }
-        };
-    }
 
     public static void initialize() {
-        usedTasksConfig = new StringListConfig("./config/lifeseries/main", "DO_NOT_MODIFY_secretlife_used_tasks.properties");
+        usedTasksConfig = new StringListConfig("lifeseries/main", "DO_NOT_MODIFY_secretlife_used_tasks.properties");
         locationsConfig = new SecretLifeLocationConfig();
         locationsConfig.loadLocations();
         reloadTasks();
@@ -117,17 +113,26 @@ public class TaskManager {
     }
 
     public static Task getRandomTask(ServerPlayer owner, TaskTypes type) {
+
+        if (currentSession.isFinale() || type == TaskTypes.FINALE) {
+            return new Task(ModifiableText.SECRETLIFE_FINALE_TASK.getString(), TaskTypes.FINALE);
+        }
+
         String selectedTask = "";
 
         if (easyTasks.isEmpty()) {
             StringListManager configEasyTasks = new StringListManager("./config/lifeseries/secretlife","easy-tasks.json");
             easyTasks = configEasyTasks.loadStrings();
-            SecretLifeUsedTasks.deleteAllTasks(usedTasksConfig, easyTasks);
+            SecretLifeUsedTasks.deleteAllTasks(usedTasksConfig, easyTasks, RECENT_TASK_PERCENTAGE);
+            List<String> stillUsed = SecretLifeUsedTasks.getUsedTasks(usedTasksConfig);
+            easyTasks.removeAll(stillUsed);
         }
         if (hardTasks.isEmpty()) {
             StringListManager configHardTasks = new StringListManager("./config/lifeseries/secretlife","hard-tasks.json");
             hardTasks = configHardTasks.loadStrings();
-            SecretLifeUsedTasks.deleteAllTasks(usedTasksConfig, hardTasks);
+            SecretLifeUsedTasks.deleteAllTasks(usedTasksConfig, hardTasks, RECENT_TASK_PERCENTAGE);
+            List<String> stillUsed = SecretLifeUsedTasks.getUsedTasks(usedTasksConfig);
+            hardTasks.removeAll(stillUsed);
         }
 
         if (type == TaskTypes.EASY && !easyTasks.isEmpty()) {
@@ -176,8 +181,8 @@ public class TaskManager {
         ItemStack book = new ItemStack(Items.WRITTEN_BOOK);
         //? if < 1.20.5 {
         /*List<FilteredText> lines = task.getBookLines(player);
-        book.addTagElement("author", StringTag.valueOf("Secret Keeper"));
-        book.addTagElement("title", StringTag.valueOf(TextUtils.formatString("§c{}'s Secret Task", player)));
+        book.addTagElement("author", StringTag.valueOf(ModifiableText.SECRETLIFE_TASK_AUTHOR.getString()));
+        book.addTagElement("title", StringTag.valueOf(ModifiableText.SECRETLIFE_TASK_NAME.getString(player)));
         ListTag listTag = new ListTag();
         Stream<StringTag> stream = lines.stream().map((filteredTextx) -> StringTag.valueOf(filteredTextx.filteredOrEmpty()));
         Objects.requireNonNull(listTag);
@@ -190,8 +195,8 @@ public class TaskManager {
         *///?} else {
         List<Filterable<Component>> lines = task.getBookLines(player);
         WrittenBookContent bookContent = new WrittenBookContent(
-                Filterable.passThrough(TextUtils.formatString("§c{}'s Secret Task", player)),
-                "Secret Keeper",
+                Filterable.passThrough(ModifiableText.SECRETLIFE_TASK_NAME.getString(player)),
+                ModifiableText.SECRETLIFE_TASK_AUTHOR.getString(),
                 0,
                 lines,
                 true
@@ -211,69 +216,90 @@ public class TaskManager {
     }
 
     public static void assignRandomTaskToPlayer(ServerPlayer player, TaskTypes type) {
-        if (type != TaskTypes.RED || CONSTANT_TASKS) {
-            submittedOrFailed.remove(player.getUUID());
+        if (player == null) return;
+        UUID uuid = SubInManager.getOrSub(player);
+        if (type != TaskTypes.RED || CONSTANT_TASKS.get()) {
+            submittedOrFailed.remove(uuid);
         }
 
         removePlayersTaskBook(player);
-        if (player.ls$isDead()) return;
+        if (((IPlayer) player).ls$isDead()) return;
         Task task;
-        if (preAssignedTasks.containsKey(player.getUUID())) {
-            task = preAssignedTasks.get(player.getUUID());
-            preAssignedTasks.remove(player.getUUID());
+        if (preAssignedTasks.containsKey(uuid)) {
+            task = preAssignedTasks.get(uuid);
+            preAssignedTasks.remove(uuid);
         }
         else {
             task = getRandomTask(player, type);
         }
+
+        if (appendTask.containsKey(uuid)) {
+            String append = appendTask.remove(uuid);
+            task.rawTask += append;
+        }
+
+        setPlayerTask(player, type, task);
+    }
+
+    public static void setPlayerTask(ServerPlayer player, TaskTypes type, Task task) {
+        UUID uuid = SubInManager.getOrSub(player);
+        if (task.isBoogeypocalypse()) infectedPlayers.add(uuid);
         ItemStack book = getTaskBook(player, task);
         if (!player.addItem(book)) {
-            ItemStackUtils.spawnItemForPlayer(player.ls$getServerLevel(), player.position(), book, player);
+            ItemStackUtils.spawnItemForPlayer(((IPlayer) player).ls$getServerLevel(), player.position(), book, player);
         }
-        assignedTasks.put(player.getUUID(), task);
+        assignedTasks.put(uuid, task);
         DatapackIntegration.setPlayerTask(player, type);
     }
 
     public static void assignRandomTasks(List<ServerPlayer> allowedPlayers, TaskTypes type) {
         for (ServerPlayer player : allowedPlayers) {
-            if (player.ls$isDead()) continue;
+            if (((IPlayer) player).ls$isDead()) continue;
             TaskTypes thisType = type;
             if (thisType == null) {
                 thisType = TaskTypes.EASY;
-                if (player.ls$isOnLastLife(false)) thisType = TaskTypes.RED;
+                if (((IPlayer) player).ls$isOnLastLife(false)) thisType = TaskTypes.RED;
             }
             assignRandomTaskToPlayer(player, thisType);
         }
     }
 
     public static void chooseTasks(List<ServerPlayer> allowedPlayers, TaskTypes type) {
-        secretKeeperBeingUsed = true;
+        if (currentSession.isFinale()) type = TaskTypes.FINALE;
+        SecretKeeper.secretKeeperBeingUsed = true;
         for (ServerPlayer player : allowedPlayers) {
-            if (!tasksChosenFor.contains(player.getUUID())) {
-                tasksChosenFor.add(player.getUUID());
-            }
+            UUID uuid = SubInManager.getOrSub(player);
+			tasksChosenFor.add(uuid);
         }
-        PlayerUtils.sendTitleToPlayers(allowedPlayers, Component.literal("Your secret is...").withStyle(ChatFormatting.RED),20,35,0);
+        PlayerUtils.sendTitleToPlayers(allowedPlayers, ModifiableText.SECRETLIFE_TASK_TITLE.get(),20,35,0);
+        ModifiableSound.SECRETLIFE_TASK.play(allowedPlayers);
 
-        TaskScheduler.scheduleTask(40, () -> {
-            PlayerUtils.playSoundToPlayers(allowedPlayers, SoundEvents.UI_BUTTON_CLICK.value());
-            PlayerUtils.sendTitleToPlayers(allowedPlayers, Component.literal("3").withStyle(ChatFormatting.RED),0,35,0);
+        PlayerListReference ref = PlayerListReference.of(allowedPlayers);
+        TaskScheduler.scheduleTask(50, () -> {
+            var newList = ref.get();
+            ModifiableSound.SECRETLIFE_TASK_ROLL_3.play(newList);
+            PlayerUtils.sendTitleToPlayers(newList, ModifiableText.COUNTDOWN_RED_3.get(),0,35,0);
         });
-        TaskScheduler.scheduleTask(70, () -> {
-            PlayerUtils.sendTitleToPlayers(allowedPlayers, Component.literal("2").withStyle(ChatFormatting.RED),0,35,0);
-            PlayerUtils.playSoundToPlayers(allowedPlayers, SoundEvent.createVariableRangeEvent(IdentifierHelper.vanilla("secretlife_task")));
+        TaskScheduler.scheduleTask(80, () -> {
+            var newList = ref.get();
+            ModifiableSound.SECRETLIFE_TASK_ROLL_2.play(newList);
+            PlayerUtils.sendTitleToPlayers(newList, ModifiableText.COUNTDOWN_RED_2.get(),0,35,0);
         });
-        TaskScheduler.scheduleTask(105, () -> {
-            PlayerUtils.sendTitleToPlayers(allowedPlayers, Component.literal("1").withStyle(ChatFormatting.RED),0,35,0);
+        TaskScheduler.scheduleTask(115, () -> {
+            var newList = ref.get();
+            ModifiableSound.SECRETLIFE_TASK_ROLL_1.play(newList);
+            PlayerUtils.sendTitleToPlayers(newList, ModifiableText.COUNTDOWN_RED_1.get(),0,35,0);
         });
-        TaskScheduler.scheduleTask(130, () -> {
-            for (ServerPlayer player : allowedPlayers) {
-                boolean redTask = type == TaskTypes.RED || (type == null && player.ls$isOnLastLife(false));
+        TaskTypes finalType = type;
+        TaskScheduler.scheduleTask(140, () -> {
+            for (ServerPlayer player : ref.get()) {
+                boolean redTask = (finalType == TaskTypes.RED || finalType == TaskTypes.FINALE) || (finalType == null && ((IPlayer) player).ls$isOnLastLife(false));
                 AnimationUtils.playSecretLifeTotemAnimation(player, redTask);
             }
         });
-        TaskScheduler.scheduleTask(165, () -> {
-            assignRandomTasks(allowedPlayers, type);
-            secretKeeperBeingUsed = false;
+        TaskScheduler.scheduleTask(175, () -> {
+            assignRandomTasks(ref.get(), finalType);
+            SecretKeeper.secretKeeperBeingUsed = false;
         });
     }
 
@@ -324,426 +350,7 @@ public class TaskManager {
         if (difficulty == 1) return TaskTypes.EASY;
         if (difficulty == 2) return TaskTypes.HARD;
         if (difficulty == 3) return TaskTypes.RED;
+        if (difficulty == 4) return TaskTypes.FINALE;
         return null;
-    }
-
-    public static void addHealthThenItems(ServerPlayer player, int addHealth, TaskTypes taskType) {
-        if (server == null) return;
-        if (addHealth == 0) {
-            secretKeeperBeingUsed = false;
-            return;
-        }
-        secretKeeperBeingUsed = true;
-        SecretLife season = (SecretLife) currentSeason;
-        double currentHealth = season.getPlayerHealth(player);
-        if (currentHealth > SecretLife.MAX_HEALTH) currentHealth = SecretLife.MAX_HEALTH;
-        int rounded = (int) Math.floor(currentHealth);
-        int remainderToMax = (int) SecretLife.MAX_HEALTH - rounded;
-
-        if (addHealth <= remainderToMax && remainderToMax != 0) {
-            season.addPlayerHealth(player, addHealth);
-            secretKeeperBeingUsed = false;
-        }
-        else {
-            if (remainderToMax != 0) season.setPlayerHealth(player, SecretLife.MAX_HEALTH);
-            int itemsNum = (addHealth - remainderToMax)/2;
-            if (itemsNum == 0) {
-                secretKeeperBeingUsed = false;
-                return;
-            }
-            Vec3 spawnPos = itemSpawnerPos.getCenter();
-            for (int i = 0; i <= itemsNum; i++) {
-                if (i == 0) continue;
-                TaskScheduler.scheduleTask(3*i, () -> {
-                    server.overworld().playSound(null, spawnPos.x(), spawnPos.y(), spawnPos.z(), SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 1.0F, 1.0F);
-
-                    List<ItemStack> lootTableItems = new ArrayList<>();
-
-                    if (taskType == TaskTypes.HARD) {
-                        lootTableItems = ItemSpawner.getRandomItemsFromLootTable(server, server.overworld(), player, IdentifierHelper.of("lifeseriesdynamic", "task_reward_loottable_hard"), true);
-                    }
-                    else if (taskType == TaskTypes.RED) {
-                        lootTableItems = ItemSpawner.getRandomItemsFromLootTable(server, server.overworld(), player, IdentifierHelper.of("lifeseriesdynamic", "task_reward_loottable_red"), true);
-                    }
-
-                    if (taskType == TaskTypes.EASY || lootTableItems.isEmpty()) {
-                        lootTableItems = ItemSpawner.getRandomItemsFromLootTable(server, server.overworld(), player, IdentifierHelper.of("lifeseriesdynamic", "task_reward_loottable"), false);
-                    }
-
-                    if (!lootTableItems.isEmpty()) {
-                        for (ItemStack item : lootTableItems) {
-                            ItemStackUtils.spawnItemForPlayer(server.overworld(), spawnPos, item, player);
-                        }
-                    }
-                    else {
-                        ItemStack randomItem = season.itemSpawner.getRandomItem();
-                        ItemStackUtils.spawnItemForPlayer(server.overworld(), spawnPos, randomItem, player);
-                    }
-
-                });
-            }
-            TaskScheduler.scheduleTask(3*itemsNum+20, () -> secretKeeperBeingUsed = false);
-        }
-    }
-
-    public static boolean hasSessionStarted(ServerPlayer player) {
-        if (currentSession.statusNotStarted()) {
-            player.sendSystemMessage(Component.nullToEmpty("§cThe session has not started yet."));
-            return false;
-        }
-        return true;
-    }
-
-    public static boolean isBeingUsed(ServerPlayer player) {
-        if (!secretKeeperBeingUsed) return false;
-        player.sendSystemMessage(Component.nullToEmpty("§cSomeone else is using the Secret Keeper right now."));
-        return true;
-    }
-
-    public static boolean hasTaskBookCheck(ServerPlayer player, boolean sendMessage) {
-        TaskTypes type = getPlayersTaskType(player);
-        if (type != null) return true;
-        if (sendMessage) {
-            player.sendSystemMessage(Component.nullToEmpty("§cYou do not have a secret task book in your inventory."));
-        }
-        return false;
-    }
-
-    public static Component getShowTaskMessage(ServerPlayer player) {
-        String rawTask = "";
-
-        Task task = null;
-
-        if (hasTaskBookCheck(player, false) && assignedTasks.containsKey(player.getUUID())) {
-            task = assignedTasks.get(player.getUUID());
-        }
-        else if (preAssignedTasks.containsKey(player.getUUID())) {
-            task = preAssignedTasks.get(player.getUUID());
-        }
-
-        if (task == null) return Component.empty();
-
-        if (!task.formattedTask.isEmpty()) {
-            rawTask = task.formattedTask;
-        }
-        else {
-            rawTask = task.rawTask;
-        }
-
-        return TextUtils.format("§7Click {}§7 to see what {}§7's task was.", TextUtils.selfMessageText(rawTask), player);
-    }
-
-    public static void succeedTask(ServerPlayer player, boolean fromCommand) {
-        if (server == null) return;
-        if (!fromCommand) {
-            if (!hasSessionStarted(player)) return;
-            if (isBeingUsed(player)) return;
-        }
-        TaskTypes type = getPlayersTaskType(player);
-        if (!hasTaskBookCheck(player, !fromCommand)) return;
-        if (!fromCommand) {
-            if (TASKS_NEED_CONFIRMATION) {
-                if (!pendingConfirmationTasks.contains(player.getUUID())) {
-                    pendingConfirmationTasks.add(player.getUUID());
-                    PlayerUtils.broadcastMessageToAdmins(TextUtils.format("{} wants to succeed their task.", player));
-                    PlayerUtils.broadcastMessageToAdmins(getShowTaskMessage(player));
-                    PlayerUtils.broadcastMessageToAdmins(TextUtils.format("§7Click {}§7 to confirm this action.", TextUtils.runCommandText("/task succeed "+player.getScoreboardName())));
-                }
-                player.sendSystemMessage(Component.nullToEmpty("§cYour task confirmation needs to be approved by an admin."));
-                return;
-            }
-        }
-        pendingConfirmationTasks.remove(player.getUUID());
-        if (BROADCAST_SECRET_KEEPER) {
-            PlayerUtils.broadcastMessage(TextUtils.format("{}§a succeeded their task.", player));
-        }
-        if (PUBLIC_TASKS_ON_SUBMIT) {
-            PlayerUtils.broadcastMessage(getShowTaskMessage(player));
-        }
-        SessionTranscript.successTask(player);
-        removePlayersTaskBook(player);
-        submittedOrFailed.add(player.getUUID());
-        secretKeeperBeingUsed = true;
-
-        Vec3 centerPos = itemSpawnerPos.getCenter();
-        AnimationUtils.createGlyphAnimation(server.overworld(), centerPos, 40);
-        server.overworld().playSound(null, centerPos.x(), centerPos.y(), centerPos.z(), SoundEvent.createVariableRangeEvent(IdentifierHelper.vanilla("secretlife_task")), SoundSource.PLAYERS, 1.0F, 1.0F);
-        TaskScheduler.scheduleTask(Time.seconds(3), () -> {
-            //? if < 1.21 {
-            /*server.overworld().playSound(null, centerPos.x(), centerPos.y(), centerPos.z(), SoundEvents.ITEM_FRAME_REMOVE_ITEM, SoundSource.PLAYERS, 1.0F, 1.0F);
-            *///?} else {
-            server.overworld().playSound(null, centerPos.x(), centerPos.y(), centerPos.z(), SoundEvents.TRIAL_SPAWNER_EJECT_ITEM, SoundSource.PLAYERS, 1.0F, 1.0F);
-            //?}
-            AnimationUtils.spawnFireworkBall(server.overworld(), centerPos, 40, 0.3, new Vector3f(0, 1, 0));
-            if (type == TaskTypes.EASY) {
-                showHeartTitle(player, EASY_SUCCESS);
-                addHealthThenItems(player, EASY_SUCCESS, type);
-            }
-            if (type == TaskTypes.HARD) {
-                showHeartTitle(player, HARD_SUCCESS);
-                addHealthThenItems(player, HARD_SUCCESS, type);
-            }
-            if (type == TaskTypes.RED) {
-                showHeartTitle(player, RED_SUCCESS);
-                addHealthThenItems(player, RED_SUCCESS, type);
-            }
-        });
-        DatapackIntegration.EVENT_TASK_SUCCEED.trigger(new DatapackIntegration.Events.MacroEntry("Player", player.getScoreboardName()));
-        chooseNewTaskForPlayerIfNecessary(player);
-    }
-
-    public static void rerollTask(ServerPlayer player, boolean fromCommand) {
-        if (!fromCommand) {
-            if (!hasSessionStarted(player)) return;
-            if (isBeingUsed(player)) return;
-        }
-        TaskTypes type = getPlayersTaskType(player);
-        if (!hasTaskBookCheck(player, !fromCommand)) return;
-        if (type == TaskTypes.RED) {
-            failTask(player, false);
-            return;
-        }
-        if (type == TaskTypes.EASY) {
-            removePlayersTaskBook(player);
-            if (BROADCAST_SECRET_KEEPER) {
-                PlayerUtils.broadcastMessage(TextUtils.format("{}§7 re-rolled their easy task.", player));
-            }
-            if (PUBLIC_TASKS_ON_SUBMIT) {
-                PlayerUtils.broadcastMessage(getShowTaskMessage(player));
-            }
-            SessionTranscript.rerollTask(player);
-            secretKeeperBeingUsed = true;
-            TaskTypes newType = TaskTypes.HARD;
-            if (player.ls$isOnLastLife(false)) {
-                chooseTasks(List.of(player), TaskTypes.RED);
-                return;
-            }
-
-            PlayerUtils.playSoundToPlayer(player, SoundEvents.UI_BUTTON_CLICK.value());
-            PlayerUtils.sendTitle(player, Component.literal("The reward is more").withStyle(ChatFormatting.DARK_GREEN).withStyle(ChatFormatting.BOLD),20,35,0);
-
-            TaskScheduler.scheduleTask(50, () -> {
-                PlayerUtils.playSoundToPlayer(player, SoundEvents.UI_BUTTON_CLICK.value());
-                PlayerUtils.sendTitle(player, Component.literal("The risk is great").withStyle(ChatFormatting.GREEN).withStyle(ChatFormatting.BOLD),20,35,0);
-            });
-            TaskScheduler.scheduleTask(100, () -> {
-                PlayerUtils.playSoundToPlayer(player, SoundEvents.UI_BUTTON_CLICK.value());
-                PlayerUtils.sendTitle(player, Component.literal("Let me open the door").withStyle(ChatFormatting.YELLOW).withStyle(ChatFormatting.BOLD),20,35,0);
-            });
-            TaskScheduler.scheduleTask(150, () -> {
-                PlayerUtils.playSoundToPlayer(player, SoundEvents.UI_BUTTON_CLICK.value());
-                PlayerUtils.sendTitle(player, Component.literal("Accept your fate").withStyle(ChatFormatting.RED).withStyle(ChatFormatting.BOLD),20,30,0);
-            });
-            TaskScheduler.scheduleTask(200, () -> AnimationUtils.playSecretLifeTotemAnimation(player, false));
-            TaskScheduler.scheduleTask(240, () -> {
-                assignRandomTaskToPlayer(player, newType);
-                secretKeeperBeingUsed = false;
-            });
-            DatapackIntegration.EVENT_TASK_REROLL.trigger(new DatapackIntegration.Events.MacroEntry("Player", player.getScoreboardName()));
-            return;
-        }
-        if (type == TaskTypes.HARD) {
-            if (!player.ls$isOnLastLife(true)) {
-                player.sendSystemMessage(Component.nullToEmpty("§cYou cannot re-roll a Hard task."));
-            }
-            else {
-                player.sendSystemMessage(Component.nullToEmpty("§cYou cannot re-roll a Hard task. If you want your red task instead, click the Fail button."));
-            }
-        }
-    }
-
-    public static void failTask(ServerPlayer player, boolean fromCommand) {
-        if (server == null) return;
-        if (!fromCommand) {
-            if (!hasSessionStarted(player)) return;
-            if (isBeingUsed(player)) return;
-        }
-        SecretLife season = (SecretLife) currentSeason;
-        TaskTypes type = getPlayersTaskType(player);
-        if (!hasTaskBookCheck(player, !fromCommand)) return;
-        if (BROADCAST_SECRET_KEEPER) {
-            PlayerUtils.broadcastMessage(TextUtils.format("{}§c failed their task.", player));
-        }
-        if (PUBLIC_TASKS_ON_SUBMIT) {
-            PlayerUtils.broadcastMessage(getShowTaskMessage(player));
-        }
-        SessionTranscript.failTask(player);
-        removePlayersTaskBook(player);
-        submittedOrFailed.add(player.getUUID());
-        secretKeeperBeingUsed = true;
-
-        Vec3 centerPos = itemSpawnerPos.getCenter();
-        AnimationUtils.createGlyphAnimation(server.overworld(), centerPos, 40);
-        server.overworld().playSound(null, centerPos.x(), centerPos.y(), centerPos.z(), SoundEvent.createVariableRangeEvent(IdentifierHelper.vanilla("secretlife_task")), SoundSource.PLAYERS, 1.0F, 1.0F);
-        TaskScheduler.scheduleTask(Time.seconds(3), () -> {
-            //? if < 1.21 {
-            /*server.overworld().playSound(null, centerPos.x(), centerPos.y(), centerPos.z(), SoundEvents.ELDER_GUARDIAN_CURSE, SoundSource.PLAYERS, 1.0F, 1.0F);
-            *///?} else {
-            server.overworld().playSound(null, centerPos.x(), centerPos.y(), centerPos.z(), SoundEvents.TRIAL_SPAWNER_SPAWN_MOB, SoundSource.PLAYERS, 1.0F, 1.0F);
-            //?}
-            AnimationUtils.spawnFireworkBall(server.overworld(), centerPos, 40, 0.3, new Vector3f(1, 0, 0));
-            if (type == TaskTypes.EASY) {
-                showHeartTitle(player, EASY_FAIL);
-                season.removePlayerHealth(player, -EASY_FAIL);
-            }
-            if (type == TaskTypes.HARD) {
-                showHeartTitle(player, HARD_FAIL);
-                season.removePlayerHealth(player, -HARD_FAIL);
-            }
-            if (type == TaskTypes.RED) {
-                showHeartTitle(player, RED_FAIL);
-                season.removePlayerHealth(player, -RED_FAIL);
-            }
-            if (!player.ls$isOnLastLife(false)) {
-                secretKeeperBeingUsed = false;
-            }
-        });
-        DatapackIntegration.EVENT_TASK_FAIL.trigger(new DatapackIntegration.Events.MacroEntry("Player", player.getScoreboardName()));
-        chooseNewTaskForPlayerIfNecessary(player);
-    }
-
-    public static void chooseNewTaskForPlayerIfNecessary(ServerPlayer player) {
-        if (currentSession.statusFinished()) return;
-        if (player.ls$isOnLastLife(false) || CONSTANT_TASKS) {
-            TaskScheduler.scheduleTask(Time.seconds(6), () -> {
-                TaskTypes newType = player.ls$isOnLastLife(false) ? TaskTypes.RED : TaskTypes.EASY;
-                chooseTasks(List.of(player), newType);
-            });
-        }
-    }
-
-    public static void showHeartTitle(ServerPlayer player, int amount) {
-        if (amount == 0) return;
-        SecretLife season = (SecretLife) currentSeason;
-        if (amount > 0 && season.getPlayerHealth(player) >= SecretLife.MAX_HEALTH) return;
-        int healthBefore = Mth.ceil(season.getPlayerHealth(player));
-        int finalAmount = amount;
-        if (healthBefore + amount <= 0) {
-            finalAmount = -healthBefore+1;
-            if (healthBefore == 1) finalAmount = 0;
-        }
-        if (healthBefore + amount > SecretLife.MAX_HEALTH) {
-            if (amount > 0) finalAmount = (int) (SecretLife.MAX_HEALTH-healthBefore);
-            else finalAmount = amount;
-        }
-        double finalHearts = (double) finalAmount / 2;
-        if (finalHearts == 0) return;
-
-        String finalStr = String.valueOf(finalHearts);
-        if (finalAmount%2==0) finalStr = String.valueOf((int)finalHearts);
-
-
-        ChatFormatting formatting = ChatFormatting.GREEN;
-        if (finalAmount < 0) formatting = ChatFormatting.RED;
-        else finalStr = "+"+finalStr;
-        PlayerUtils.sendTitle(player, TextUtils.format("{} Hearts", finalStr).withStyle(formatting), 20, 40, 20);
-    }
-
-    public static boolean alreadyHasPos(BlockPos pos) {
-        if (successButtonPos != null && successButtonPos.equals(pos)) return true;
-        if (rerollButtonPos != null && rerollButtonPos.equals(pos)) return true;
-        if (failButtonPos != null && failButtonPos.equals(pos)) return true;
-        return itemSpawnerPos != null && itemSpawnerPos.equals(pos);
-    }
-
-    public static void positionFound(BlockPos pos, boolean fromButton) {
-        if (pos == null) return;
-        if (alreadyHasPos(pos)) {
-            PlayerUtils.broadcastMessage(Component.literal("§c[SecretLife setup] This location is already being used."), 20);
-            return;
-        }
-        if (successButtonPos == null && fromButton) {
-            successButtonPos = pos;
-            PlayerUtils.broadcastMessage(Component.literal("§a[SecretLife setup 1/4] Location set.\n"));
-        }
-        else if (rerollButtonPos == null && fromButton) {
-            rerollButtonPos = pos;
-            PlayerUtils.broadcastMessage(Component.literal("§a[SecretLife setup 2/4] Location set.\n"));
-        }
-        else if (failButtonPos == null && fromButton) {
-            failButtonPos = pos;
-            PlayerUtils.broadcastMessage(Component.literal("§a[SecretLife setup 3/4] Location set.\n"));
-        }
-        if (itemSpawnerPos == null && !fromButton) {
-            if (successButtonPos != null && rerollButtonPos != null && failButtonPos != null) {
-                itemSpawnerPos = pos;
-                PlayerUtils.broadcastMessage(Component.literal("§a[SecretLife] All locations have been set. If you wish to change them in the future, use §2'/task changeLocations'\n"));
-
-                PlayerUtils.broadcastMessage(Component.nullToEmpty("\nUse §b'/session timer set <time>'§f to set the desired session time."));
-                PlayerUtils.broadcastMessage(Component.nullToEmpty("After that, use §b'/session start'§f to start the session."));
-            }
-        }
-        locationsConfig.saveLocations();
-        checkSecretLifePositions();
-    }
-
-    public static boolean searchingForLocations = false;
-    public static boolean checkSecretLifePositions() {
-        if (successButtonPos == null) {
-            PlayerUtils.broadcastMessageToAdmins(Component.literal("§c[SecretLife setup 1/4] Location for the secret keeper task §6§lSUCCESS BUTTON§r§c was not found. §nThe next button you click will be set as the location."));
-            searchingForLocations = true;
-            return false;
-        }
-        if (rerollButtonPos == null) {
-            PlayerUtils.broadcastMessageToAdmins(Component.literal("§c[SecretLife setup 2/4] Location for the secret keeper task §6§lRE-ROLL BUTTON§r§c was not found. §nThe next button you click will be set as the location."));
-            searchingForLocations = true;
-            return false;
-        }
-        if (failButtonPos == null) {
-            PlayerUtils.broadcastMessageToAdmins(Component.literal("§c[SecretLife setup 3/4] Location for the secret keeper task §6§lFAIL BUTTON§r§c was not found. §nThe next button you click will be set as the location."));
-            searchingForLocations = true;
-            return false;
-        }
-        if (itemSpawnerPos == null) {
-            PlayerUtils.broadcastMessageToAdmins(Component.literal("§c[SecretLife setup 4/4] Location for the secret keeper task §6§lITEM SPAWN BLOCK§r§c was not found. §nPlease place a bedrock block at the desired spot to mark it."));
-            searchingForLocations = true;
-            return false;
-        }
-        searchingForLocations = false;
-        return true;
-    }
-
-    public static void onBlockUse(ServerPlayer player, ServerLevel level, BlockHitResult hitResult) {
-        BlockPos pos = hitResult.getBlockPos();
-        String name = level.getBlockState(pos).getBlock().getName().getString().toLowerCase(Locale.ROOT);
-        if (name.contains("button")) {
-            if (searchingForLocations) {
-                positionFound(pos, true);
-            }
-            else {
-                if (pos.equals(successButtonPos)) {
-                    succeedTask(player, false);
-                }
-                else if (pos.equals(rerollButtonPos)) {
-                    rerollTask(player, false);
-                }
-                else if (pos.equals(failButtonPos)) {
-                    failTask(player, false);
-                }
-            }
-        }
-        if (!searchingForLocations) return;
-        if (successButtonPos == null || rerollButtonPos == null || failButtonPos == null) return;
-        BlockPos placePos = pos.relative(hitResult.getDirection());
-        TaskScheduler.scheduleTask(1, () -> {
-            if (level.getBlockState(placePos).getBlock() == Blocks.BEDROCK) {
-                positionFound(placePos, false);
-                level.destroyBlock(placePos, false);
-            }
-        });
-    }
-
-    public static void tick() {
-        if (secretKeeperBeingUsed) {
-            secretKeeperBeingUsedFor++;
-        }
-        else {
-            secretKeeperBeingUsedFor = 0;
-        }
-        if (secretKeeperBeingUsedFor > 500) {
-            secretKeeperBeingUsed = false;
-            secretKeeperBeingUsedFor = 0;
-            Main.LOGGER.error("Resetting Secret Keeper.");
-        }
     }
 }

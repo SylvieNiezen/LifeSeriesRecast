@@ -1,12 +1,12 @@
 package net.mat0u5.lifeseries.command;
 
 import com.mojang.brigadier.CommandDispatcher;
-import net.mat0u5.lifeseries.command.manager.Command;
-import net.mat0u5.lifeseries.seasons.other.WatcherManager;
+import net.mat0u5.lifeseries.LifeSeries;
+import net.mat0u5.lifeseries.command.manager.CustomCommand;
+import net.mat0u5.lifeseries.config.modifiable.ModifiableText;
 import net.mat0u5.lifeseries.seasons.season.Seasons;
-import net.mat0u5.lifeseries.utils.other.OtherUtils;
-import net.mat0u5.lifeseries.utils.other.TextUtils;
-import net.mat0u5.lifeseries.utils.player.PermissionManager;
+import net.mat0u5.lifeseries.seasons.util.WatcherManager;
+import net.mat0u5.matlib.utils.player.PermissionManager;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.network.chat.Component;
@@ -15,13 +15,11 @@ import net.minecraft.server.level.ServerPlayer;
 import java.util.Collection;
 import java.util.List;
 
-import static net.mat0u5.lifeseries.Main.currentSeason;
-
-public class WatcherCommand extends Command {
+public class WatcherCommand extends CustomCommand {
 
     @Override
     public boolean isAllowed() {
-        return currentSeason.getSeason() != Seasons.UNASSIGNED;
+        return !LifeSeries.isSeason(Seasons.UNASSIGNED);
     }
 
     @Override
@@ -64,19 +62,17 @@ public class WatcherCommand extends Command {
 
     public int info(CommandSourceStack source) {
         if (checkBanned(source)) return -1;
-        OtherUtils.sendCommandFeedbackQuiet(source, Component.nullToEmpty("§7Watchers are players that are online, but are not affected by most season mechanics. They can only observe."));
-        OtherUtils.sendCommandFeedbackQuiet(source, Component.nullToEmpty("§7This is very useful for spectators and for admins."));
-        //OtherUtils.sendCommandFeedbackQuiet(source, Text.of("§8§oNOTE: This is an experimental feature, report any bugs you find!"));
+        sendCommandFeedbackQuiet(source, ModifiableText.WATCHER_INFO.get());
         return 1;
     }
 
     public int listWatchers(CommandSourceStack source) {
         if (checkBanned(source)) return -1;
         if (WatcherManager.getWatchers().isEmpty()) {
-            source.sendFailure(Component.nullToEmpty("There are no Watchers right now"));
+            sendCommandFailure(source, ModifiableText.WATCHER_ERROR_NONE.get());
             return -1;
         }
-        OtherUtils.sendCommandFeedbackQuiet(source, TextUtils.formatLoosely("Current Watchers: §7{}", WatcherManager.getWatchers()));
+        sendCommandFeedbackQuiet(source, ModifiableText.WATCHER_LIST.get(WatcherManager.getWatchers()));
         return 1;
     }
 
@@ -88,10 +84,10 @@ public class WatcherCommand extends Command {
         WatcherManager.reloadWatchers();
 
         if (targets.size() == 1) {
-            OtherUtils.sendCommandFeedback(source, TextUtils.format("{} is now a Watcher", targets.iterator().next()));
+            sendCommandFeedback(source, ModifiableText.WATCHER_ADD_SINGLE.get(targets.iterator().next()));
         }
         else {
-            OtherUtils.sendCommandFeedback(source, TextUtils.format("{} targets are now Watchers", targets.size()));
+            sendCommandFeedback(source, ModifiableText.WATCHER_ADD_MULTIPLE.get(targets.size()));
         }
 
         return 1;
@@ -105,10 +101,10 @@ public class WatcherCommand extends Command {
         WatcherManager.reloadWatchers();
 
         if (targets.size() == 1) {
-            OtherUtils.sendCommandFeedback(source, TextUtils.format("{} is no longer a Watcher", targets.iterator().next()));
+            sendCommandFeedback(source, ModifiableText.WATCHER_REMOVE_SINGLE.get(targets.iterator().next()));
         }
         else {
-            OtherUtils.sendCommandFeedback(source, TextUtils.format("{} targets are no longer Watchers", targets.size()));
+            sendCommandFeedback(source, ModifiableText.WATCHER_REMOVE_MULTIPLE.get(targets.size()));
         }
 
         return 1;

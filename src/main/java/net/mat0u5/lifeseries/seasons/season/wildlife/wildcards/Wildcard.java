@@ -1,11 +1,12 @@
 package net.mat0u5.lifeseries.seasons.season.wildlife.wildcards;
 
-import net.mat0u5.lifeseries.Main;
+import net.mat0u5.lifeseries.LifeSeries;
 import net.mat0u5.lifeseries.seasons.season.wildlife.WildLife;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.Callback;
 import net.mat0u5.lifeseries.seasons.session.SessionTranscript;
 import net.mat0u5.lifeseries.utils.world.DatapackIntegration;
 
+import static net.mat0u5.lifeseries.LifeSeries.currentSession;
 import static net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.WildcardManager.getSeason;
 
 public abstract class Wildcard {
@@ -18,7 +19,7 @@ public abstract class Wildcard {
         WildLife season = getSeason();
         if (season == null) return;
         active = true;
-        Main.LOGGER.info("[WildLife] Activated Wildcard: {}", getType());
+        LifeSeries.LOGGER.info("[WildLife] Activated Wildcard: {}", getType());
         SessionTranscript.activateWildcard(getType());
         DatapackIntegration.activateWildcard(getType());
     }
@@ -27,7 +28,7 @@ public abstract class Wildcard {
         WildLife season = getSeason();
         if (season == null) return;
         active = false;
-        Main.LOGGER.info("[WildLife] Dectivated Wildcard: {}", getType());
+        LifeSeries.LOGGER.info("[WildLife] Dectivated Wildcard: {}", getType());
         SessionTranscript.deactivateWildcard(getType());
         DatapackIntegration.deactivateWildcard(getType());
     }
@@ -36,8 +37,11 @@ public abstract class Wildcard {
     public void tick() {}
     public void softTick() {}
 
+    public boolean isActive() {
+        return active;
+    }
 
     public static boolean isFinale() {
-        return WildcardManager.FINALE || (WildcardManager.isActiveWildcard(Wildcards.CALLBACK) && Callback.NERFED_WILDCARDS);
+        return currentSession.isFinale() || (WildcardManager.isActiveWildcard(Wildcards.CALLBACK) && Callback.NERFED_WILDCARDS.get());
     }
 }

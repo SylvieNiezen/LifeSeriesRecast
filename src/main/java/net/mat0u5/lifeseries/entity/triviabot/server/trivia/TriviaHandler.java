@@ -1,18 +1,13 @@
 package net.mat0u5.lifeseries.entity.triviabot.server.trivia;
 
 import net.mat0u5.lifeseries.entity.triviabot.TriviaBot;
-import net.mat0u5.lifeseries.network.NetworkHandlerServer;
+import net.mat0u5.lifeseries.network.LifeSeriesNetworkHandlerServer;
+import net.mat0u5.lifeseries.network.packets.simple.SimplePackets;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.trivia.TriviaQuestion;
-import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.trivia.TriviaWildcard;
-import net.mat0u5.lifeseries.utils.enums.PacketNames;
-import net.mat0u5.lifeseries.utils.other.IdentifierHelper;
-import net.mat0u5.lifeseries.utils.other.TaskScheduler;
-import net.mat0u5.lifeseries.utils.other.Tuple;
-import net.mat0u5.lifeseries.utils.player.PlayerUtils;
+import net.mat0u5.lifeseries.utils.enums.TriviaGuiType;
 import net.mat0u5.lifeseries.utils.world.DatapackIntegration;
+import net.mat0u5.matlib.utils.other.Tuple;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvent;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
@@ -25,6 +20,7 @@ public abstract class TriviaHandler {
     public int interactedAtAge = 0;
     public int timeToComplete = 0;
     public TriviaQuestion question;
+    public static TriviaGuiType guiType = TriviaGuiType.WILD_LIFE;
 
     public TriviaHandler(TriviaBot bot) {
         this.bot = bot;
@@ -50,7 +46,7 @@ public abstract class TriviaHandler {
             setTimeBasedOnDifficulty(difficulty);
         }
         sendTimeUpdatePacket();
-        NetworkHandlerServer.sendTriviaPacket(boundPlayer, question.getQuestion(), difficulty, System.currentTimeMillis(), timeToComplete, question.getAnswers());
+        LifeSeriesNetworkHandlerServer.sendTriviaPacket(boundPlayer, question.getQuestion(), difficulty, System.currentTimeMillis(), timeToComplete, question.getAnswers(), guiType);
         bot.setInteractedWith(true);
     }
 
@@ -65,7 +61,7 @@ public abstract class TriviaHandler {
         ServerPlayer player = bot.serverData.getBoundPlayer();
         if (player != null) {
             int ticksSinceStart = bot.tickCount - interactedAtAge;
-            NetworkHandlerServer.sendNumberPacket(player, PacketNames.TRIVIA_TIMER, ticksSinceStart);
+            SimplePackets.TRIVIA_TIMER.sendToClient(ticksSinceStart, player);
         }
     }
 

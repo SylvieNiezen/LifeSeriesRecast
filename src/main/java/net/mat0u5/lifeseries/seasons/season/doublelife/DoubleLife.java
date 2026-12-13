@@ -1,69 +1,67 @@
 package net.mat0u5.lifeseries.seasons.season.doublelife;
 
-import net.mat0u5.lifeseries.Main;
-import net.mat0u5.lifeseries.config.ConfigManager;
+import net.mat0u5.lifeseries.config.SeasonConfig;
 import net.mat0u5.lifeseries.config.StringListConfig;
+import net.mat0u5.lifeseries.config.modifiable.ModifiableSound;
+import net.mat0u5.lifeseries.config.modifiable.ModifiableText;
 import net.mat0u5.lifeseries.seasons.boogeyman.BoogeymanManager;
 import net.mat0u5.lifeseries.seasons.season.Season;
 import net.mat0u5.lifeseries.seasons.season.Seasons;
+import net.mat0u5.lifeseries.seasons.secretsociety.SecretSociety;
 import net.mat0u5.lifeseries.seasons.session.SessionAction;
 import net.mat0u5.lifeseries.seasons.session.SessionTranscript;
 import net.mat0u5.lifeseries.seasons.subin.SubInManager;
+import net.mat0u5.lifeseries.seasons.util.LivesManager;
 import net.mat0u5.lifeseries.utils.interfaces.IHungerManager;
-import net.mat0u5.lifeseries.utils.other.*;
+import net.mat0u5.lifeseries.utils.interfaces.IPlayer;
+import net.mat0u5.lifeseries.utils.other.IdentifierHelper;
+import net.mat0u5.lifeseries.utils.other.OtherUtils;
+import net.mat0u5.lifeseries.utils.other.TaskScheduler;
 import net.mat0u5.lifeseries.utils.player.PlayerUtils;
-import net.mat0u5.lifeseries.utils.world.LevelUtils;
-import net.minecraft.ChatFormatting;
+import net.mat0u5.lifeseries.utils.world.DatapackIntegration;
+import net.mat0u5.matlib.config.entry.ConfigRef;
+import net.mat0u5.matlib.events.EventResult;
+import net.mat0u5.matlib.utils.other.TextUtils;
+import net.mat0u5.matlib.utils.other.Time;
+import net.mat0u5.matlib.utils.player.PlayerListReference;
+import net.mat0u5.matlib.utils.player.PlayerReference;
+import net.mat0u5.matlib.utils.world.LevelUtils;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvent;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.border.WorldBorder;
+import net.minecraft.world.level.gamerules.GameRules;
 import org.jetbrains.annotations.Nullable;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.util.*;
 
-import static net.mat0u5.lifeseries.Main.*;
-
-//? if <= 1.21.9
-//import net.minecraft.world.level.GameRules;
-//? if > 1.21.9
-import net.minecraft.world.level.gamerules.GameRules;
+import static net.mat0u5.lifeseries.LifeSeries.currentSession;
+import static net.mat0u5.matlib.MatLib.server;
 
 public class DoubleLife extends Season {
-    public static final ResourceKey<DamageType> SOULMATE_DAMAGE = ResourceKey.create(Registries.DAMAGE_TYPE,  IdentifierHelper.mod("soulmate"));
+    public static final String SOULMATE_DAMAGE_IDENTIFIER_NAME = "soulmate";
+    public static final ResourceKey<DamageType> SOULMATE_DAMAGE = ResourceKey.create(Registries.DAMAGE_TYPE,  IdentifierHelper.lifeseries(SOULMATE_DAMAGE_IDENTIFIER_NAME));
     StringListConfig soulmateConfig;
-    public boolean ANNOUNCE_SOULMATES = false;
-    public boolean SOULBOUND_FOOD = false;
-    public boolean SOULBOUND_EFFECTS = false;
-    public boolean SOULBOUND_INVENTORIES = false;
-    public static boolean SOULBOUND_BOOGEYMAN = false;
-    public boolean BREAKUP_LAST_PAIR_STANDING = false;
-    public boolean DISABLE_START_TELEPORT = false;
-    public static boolean SOULMATE_LOCATOR_BAR = false;
-    public boolean SOULMATES_PVP_ALLOWED = true;
-
-    public SessionAction actionChooseSoulmates = new SessionAction(Time.minutes(1), "Assign Soulmates if necessary") {
-        @Override
-        public void trigger() {
-            rollSoulmates();
-        }
-    };
-    public SessionAction actionRandomTP = new SessionAction(Time.ticks(5), "Random teleport distribution") {
-        @Override
-        public void trigger() {
-            distributePlayers();
-        }
-    };
+    public final ConfigRef<Boolean> ANNOUNCE_SOULMATES = ConfigRef.of(() -> DoubleLifeConfig.get().ANNOUNCE_SOULMATES);
+    public final ConfigRef<Boolean> SOULBOUND_FOOD = ConfigRef.of(() -> DoubleLifeConfig.get().SOULBOUND_FOOD);
+    public final ConfigRef<Boolean> SOULBOUND_EFFECTS = ConfigRef.of(() -> DoubleLifeConfig.get().SOULBOUND_EFFECTS);
+    public final ConfigRef<Boolean> SOULBOUND_INVENTORIES = ConfigRef.of(() -> DoubleLifeConfig.get().SOULBOUND_INVENTORIES);
+    public final ConfigRef<Boolean> SOULBOUND_LIVES = ConfigRef.of(() -> DoubleLifeConfig.get().SOULBOUND_LIVES);
+    public final ConfigRef<Boolean> SOULBOUND_LIVES_ASSIGN_MATCH = ConfigRef.of(() -> DoubleLifeConfig.get().SOULBOUND_LIVES_ASSIGN_MATCH);
+    public static final ConfigRef<Boolean> SOULBOUND_BOOGEYMAN = ConfigRef.of(() -> DoubleLifeConfig.get().SOULBOUND_BOOGEYMAN);
+    public static final ConfigRef<Boolean> SOULBOUND_SECRET_SOCIETY = ConfigRef.of(() -> DoubleLifeConfig.get().SOULBOUND_SECRET_SOCIETY);
+    public final ConfigRef<Boolean> BREAKUP_LAST_PAIR_STANDING = ConfigRef.of(() -> DoubleLifeConfig.get().BREAKUP_LAST_PAIR_STANDING);
+    public final ConfigRef<Boolean> DISABLE_START_TELEPORT = ConfigRef.of(() -> DoubleLifeConfig.get().DISABLE_START_TELEPORT);
+    public static final ConfigRef<Boolean> SOULMATE_LOCATOR_BAR = ConfigRef.of(() -> DoubleLifeConfig.get().SOULMATE_LOCATOR_BAR);
+    public final ConfigRef<Boolean> SOULMATES_PVP_ALLOWED = ConfigRef.of(() -> DoubleLifeConfig.get().SOULMATES_PVP_ALLOWED);
+    public final ConfigRef<Double> SOULMATES_ASSIGN_MINUTE = ConfigRef.of(() -> DoubleLifeConfig.get().SOULMATES_ASSIGN_MINUTE);
 
     public Map<UUID, UUID> soulmates = new TreeMap<>();
     public Map<UUID, UUID> soulmatesOrdered = new TreeMap<>();
@@ -76,8 +74,13 @@ public class DoubleLife extends Season {
         soulmateConfig = getSoulmateConfig();
     }
 
+    @Override
+    public LivesManager createLivesManager() {
+        return new DoubleLifeLivesManager();
+    }
+
     public StringListConfig getSoulmateConfig() {
-        return new StringListConfig("./config/lifeseries/main", "DO_NOT_MODIFY_doublelife_soulmates.properties");
+        return new StringListConfig("lifeseries/main", "DO_NOT_MODIFY_doublelife_soulmates.properties");
     }
 
     @Override
@@ -86,7 +89,7 @@ public class DoubleLife extends Season {
     }
 
     @Override
-    public ConfigManager createConfig() {
+    public SeasonConfig createConfig() {
         getSoulmateConfig();
         return new DoubleLifeConfig();
     }
@@ -94,6 +97,11 @@ public class DoubleLife extends Season {
     @Override
     public BoogeymanManager createBoogeymanManager() {
         return new DoubleLifeBoogeymanManager();
+    }
+
+    @Override
+    public SecretSociety createSecretSociety() {
+        return new DoubleLifeSecretSociety();
     }
 
     @Override
@@ -105,7 +113,10 @@ public class DoubleLife extends Season {
     public void onPlayerJoin(ServerPlayer player) {
         super.onPlayerJoin(player);
 
-        if (player == null) return;
+        if (((IPlayer) player).ls$isWatcher()) {
+            resetSoulmate(player);
+        }
+
         if (!hasSoulmate(player)) return;
         if (!isSoulmateOnline(player)) return;
 
@@ -115,9 +126,19 @@ public class DoubleLife extends Season {
     @Override
     public void addSessionActions() {
         super.addSessionActions();
-        currentSession.addSessionAction(actionChooseSoulmates);
-        if (!DISABLE_START_TELEPORT) {
-            currentSession.addSessionAction(actionRandomTP);
+        currentSession.addSessionAction(new SessionAction(Time.minutes(SOULMATES_ASSIGN_MINUTE.get()), ModifiableText.SESSION_ACTION_ASSIGN_SOULMATES.getString()) {
+            @Override
+            public void trigger() {
+                rollSoulmates();
+            }
+        });
+        if (!DISABLE_START_TELEPORT.get()) {
+            currentSession.addSessionAction(new SessionAction(Time.ticks(5), ModifiableText.SESSION_ACTION_RANDOM_TP.getString()) {
+                @Override
+                public void trigger() {
+                    distributePlayers();
+                }
+            });
         }
     }
 
@@ -136,16 +157,7 @@ public class DoubleLife extends Season {
 
     @Override
     public void reload() {
-        SOULMATE_LOCATOR_BAR = DoubleLifeConfig.SOULMATE_LOCATOR_BAR.get(seasonConfig);
         super.reload();
-        ANNOUNCE_SOULMATES = DoubleLifeConfig.ANNOUNCE_SOULMATES.get(seasonConfig);
-        SOULBOUND_FOOD = DoubleLifeConfig.SOULBOUND_FOOD.get(seasonConfig);
-        SOULBOUND_EFFECTS = DoubleLifeConfig.SOULBOUND_EFFECTS.get(seasonConfig);
-        SOULBOUND_INVENTORIES = DoubleLifeConfig.SOULBOUND_INVENTORIES.get(seasonConfig);
-        BREAKUP_LAST_PAIR_STANDING = DoubleLifeConfig.BREAKUP_LAST_PAIR_STANDING.get(seasonConfig);
-        DISABLE_START_TELEPORT = DoubleLifeConfig.DISABLE_START_TELEPORT.get(seasonConfig);
-        SOULBOUND_BOOGEYMAN = DoubleLifeConfig.SOULBOUND_BOOGEYMAN.get(seasonConfig);
-        SOULMATES_PVP_ALLOWED = DoubleLifeConfig.SOULMATES_PVP_ALLOWED.get(seasonConfig);
         syncAllPlayers();
     }
 
@@ -181,10 +193,10 @@ public class DoubleLife extends Season {
     public void removeSoulmateTags() {
         for (ServerPlayer player : PlayerUtils.getAllPlayers()) {
             //? if <= 1.21.11 {
-            List<String> tagsCopy = new ArrayList<>(player.getTags());
+            //List<String> tagsCopy = new ArrayList<>(player.getTags());
             //?} else {
-            /*List<String> tagsCopy = new ArrayList<>(player.entityTags());
-            *///?}
+            List<String> tagsCopy = new ArrayList<>(player.entityTags());
+            //?}
             for (String tag : tagsCopy) {
                 if (tag.startsWith("soulmate_")) {
                     player.removeTag(tag);
@@ -271,19 +283,57 @@ public class DoubleLife extends Season {
     }
 
     public void setOfflineSoulmate(UUID player1UUID, UUID player2UUID) {
+        if (SubInManager.isSubbingIn(player1UUID)) {
+            player1UUID = SubInManager.getSubstitutedPlayerUUID(player1UUID);
+        }
+        if (SubInManager.isSubbingIn(player2UUID)) {
+            player2UUID = SubInManager.getSubstitutedPlayerUUID(player2UUID);
+        }
         soulmates.put(player1UUID, player2UUID);
         soulmates.put(player2UUID, player1UUID);
         updateOrderedSoulmates();
+        DatapackIntegration.EVENT_SOULMATE_SET.trigger(List.of(
+                new DatapackIntegration.Events.MacroEntry("Player1", player1UUID.toString()),
+                new DatapackIntegration.Events.MacroEntry("Player2", player2UUID.toString())
+        ));
     }
     public void setSoulmate(ServerPlayer player1, ServerPlayer player2) {
-        soulmates.put(player1.getUUID(), player2.getUUID());
-        soulmates.put(player2.getUUID(), player1.getUUID());
+        UUID player1UUID = player1.getUUID();
+        UUID player2UUID = player2.getUUID();
+        if (SubInManager.isSubbingIn(player1UUID)) {
+            player1UUID = SubInManager.getSubstitutedPlayerUUID(player1UUID);
+        }
+        if (SubInManager.isSubbingIn(player2UUID)) {
+            player2UUID = SubInManager.getSubstitutedPlayerUUID(player2UUID);
+        }
+
+        soulmates.put(player1UUID, player2UUID);
+        soulmates.put(player2UUID, player1UUID);
         SessionTranscript.soulmate(player1, player2);
         syncPlayers(player1, player2);
         updateOrderedSoulmates();
+        DatapackIntegration.EVENT_SOULMATE_SET.trigger(List.of(
+                new DatapackIntegration.Events.MacroEntry("Player1", player1.getScoreboardName()),
+                new DatapackIntegration.Events.MacroEntry("Player2", player2.getScoreboardName())
+        ));
     }
 
     public void resetSoulmate(ServerPlayer player) {
+        UUID soulmateUUID = getSoulmateUUID(player.getUUID());
+        ServerPlayer soulmate = getSoulmate(player);
+        if (soulmate != null) {
+            DatapackIntegration.EVENT_SOULMATE_REMOVE.trigger(List.of(
+                    new DatapackIntegration.Events.MacroEntry("Player1", player.getScoreboardName()),
+                    new DatapackIntegration.Events.MacroEntry("Player2", soulmate.getScoreboardName())
+            ));
+        }
+        else if (soulmateUUID != null){
+            DatapackIntegration.EVENT_SOULMATE_REMOVE.trigger(List.of(
+                    new DatapackIntegration.Events.MacroEntry("Player1", player.getScoreboardName()),
+                    new DatapackIntegration.Events.MacroEntry("Player2", soulmateUUID.toString())
+            ));
+        }
+
         UUID playerUUID = player.getUUID();
         Map<UUID, UUID> newSoulmates = new HashMap<>();
         for (Map.Entry<UUID, UUID> entry : soulmates.entrySet()) {
@@ -301,34 +351,94 @@ public class DoubleLife extends Season {
         soulmateConfig.resetProperties("-- DO NOT MODIFY --");
     }
 
+    public void setAllSoulmatePairs(Map<UUID, UUID> newPairs) {
+        Map<UUID, UUID> previousSoulmates = new HashMap<>(soulmates);
+
+        Map<UUID, UUID> updatedSoulmates = new HashMap<>();
+        List<Map.Entry<UUID, UUID>> addedPairs = new ArrayList<>();
+        for (Map.Entry<UUID, UUID> entry : newPairs.entrySet()) {
+            UUID player1UUID = entry.getKey();
+            UUID player2UUID = entry.getValue();
+            if (player1UUID == null || player2UUID == null) continue;
+            if (player1UUID.equals(player2UUID)) continue;
+            if (updatedSoulmates.containsKey(player1UUID) || updatedSoulmates.containsKey(player2UUID)) continue;
+            updatedSoulmates.put(player1UUID, player2UUID);
+            updatedSoulmates.put(player2UUID, player1UUID);
+            if (!Objects.equals(previousSoulmates.get(player1UUID), player2UUID)) {
+                addedPairs.add(Map.entry(player1UUID, player2UUID));
+            }
+        }
+
+        soulmates = updatedSoulmates;
+        saveSoulmates();
+
+        for (Map.Entry<UUID, UUID> entry : previousSoulmates.entrySet()) {
+            UUID player1UUID = entry.getKey();
+            UUID player2UUID = entry.getValue();
+            if (Objects.equals(updatedSoulmates.get(player1UUID), player2UUID)) continue;
+            if (player1UUID.compareTo(player2UUID) > 0) continue;
+            DatapackIntegration.EVENT_SOULMATE_REMOVE.trigger(List.of(
+                    new DatapackIntegration.Events.MacroEntry("Player1", PlayerUtils.getNameFromUUIDOrRaw(player1UUID)),
+                    new DatapackIntegration.Events.MacroEntry("Player2", PlayerUtils.getNameFromUUIDOrRaw(player2UUID))
+            ));
+        }
+        for (Map.Entry<UUID, UUID> entry : addedPairs) {
+            DatapackIntegration.EVENT_SOULMATE_SET.trigger(List.of(
+                    new DatapackIntegration.Events.MacroEntry("Player1", PlayerUtils.getNameFromUUIDOrRaw(entry.getKey())),
+                    new DatapackIntegration.Events.MacroEntry("Player2", PlayerUtils.getNameFromUUIDOrRaw(entry.getValue()))
+            ));
+        }
+
+        syncAllPlayers();
+    }
+
+    public List<Map.Entry<String, String>> getSoulmatePairNames() {
+        List<Map.Entry<String, String>> result = new ArrayList<>();
+        for (Map.Entry<UUID, UUID> entry : soulmatesOrdered.entrySet()) {
+            result.add(Map.entry(
+                    PlayerUtils.getNameFromUUIDOrRaw(entry.getKey()),
+                    PlayerUtils.getNameFromUUIDOrRaw(entry.getValue())
+            ));
+        }
+        result.sort(Comparator.comparing(entry -> entry.getKey().toLowerCase(Locale.ROOT)));
+        return result;
+    }
+
     public void rollSoulmates() {
         List<ServerPlayer> playersToRoll = getNonAssignedPlayers();
-        PlayerUtils.playSoundToPlayers(playersToRoll, SoundEvents.UI_BUTTON_CLICK.value());
-        PlayerUtils.sendTitleToPlayers(playersToRoll, Component.literal("3").withStyle(ChatFormatting.GREEN),5,20,5);
+        if (!playersToRoll.isEmpty()) {
+            DatapackIntegration.EVENT_SOULMATE_ROLL.trigger();
+        }
+        ModifiableSound.DOUBLELIFE_SOULMATE_ROLL_3.play(playersToRoll);
+        PlayerUtils.sendTitleToPlayers(playersToRoll, ModifiableText.COUNTDOWN_GREEN_3.get(),5,20,5);
+        PlayerListReference ref = PlayerListReference.of(playersToRoll);
         TaskScheduler.scheduleTask(25, () -> {
-            PlayerUtils.playSoundToPlayers(playersToRoll, SoundEvents.UI_BUTTON_CLICK.value());
-            PlayerUtils.sendTitleToPlayers(playersToRoll, Component.literal("2").withStyle(ChatFormatting.GREEN),5,20,5);
+            var listNew = ref.get();
+            ModifiableSound.DOUBLELIFE_SOULMATE_ROLL_2.play(listNew);
+            PlayerUtils.sendTitleToPlayers(listNew, ModifiableText.COUNTDOWN_GREEN_2.get(),5,20,5);
         });
         TaskScheduler.scheduleTask(50, () -> {
-            PlayerUtils.playSoundToPlayers(playersToRoll, SoundEvents.UI_BUTTON_CLICK.value());
-            PlayerUtils.sendTitleToPlayers(playersToRoll, Component.literal("1").withStyle(ChatFormatting.GREEN),5,20,5);
+            var listNew = ref.get();
+            ModifiableSound.DOUBLELIFE_SOULMATE_ROLL_1.play(listNew);
+            PlayerUtils.sendTitleToPlayers(listNew, ModifiableText.COUNTDOWN_GREEN_1.get(),5,20,5);
         });
         TaskScheduler.scheduleTask(75, () -> {
-            PlayerUtils.sendTitleToPlayers(playersToRoll, Component.literal("Your soulmate is...").withStyle(ChatFormatting.GREEN),10,50,20);
-            PlayerUtils.playSoundToPlayers(playersToRoll, SoundEvent.createVariableRangeEvent(IdentifierHelper.vanilla("doublelife_soulmate_wait")));
+            var listNew = ref.get();
+            PlayerUtils.sendTitleToPlayers(listNew, ModifiableText.DOUBLELIFE_SOULMATE_TITLE.get(),10,50,20);
+            ModifiableSound.DOUBLELIFE_SOULMATE_WAIT.play(listNew);
         });
         TaskScheduler.scheduleTask(165, () -> {
             chooseRandomSoulmates();
-            for (ServerPlayer player : playersToRoll) {
-                Component text = Component.literal("????").withStyle(ChatFormatting.GREEN);
-                if (hasSoulmate(player) && ANNOUNCE_SOULMATES) {
+            for (ServerPlayer player : ref.get()) {
+                Component text = ModifiableText.DOUBLELIFE_SOULMATE_TITLE_UNKNOWN.get();
+                if (hasSoulmate(player) && ANNOUNCE_SOULMATES.get()) {
                     ServerPlayer soulmate = getSoulmate(player);
                     if (soulmate != null) {
-                        text = TextUtils.format("{}", soulmate);
+                        text = ModifiableText.DOUBLELIFE_SOULMATE_TITLE_PLAYER.get(soulmate);
                     }
                 }
                 PlayerUtils.sendTitle(player, text,20,60,20);
-                PlayerUtils.playSoundToPlayer(player, SoundEvent.createVariableRangeEvent(IdentifierHelper.vanilla("doublelife_soulmate_chosen")));
+                ModifiableSound.DOUBLELIFE_SOULMATE_CHOSEN.play(player);
             }
         });
     }
@@ -336,7 +446,7 @@ public class DoubleLife extends Season {
     public List<ServerPlayer> getNonAssignedPlayers() {
         List<ServerPlayer> playersToRoll = new ArrayList<>();
         for (ServerPlayer player : PlayerUtils.getAllFunctioningPlayers()) {
-            if (player.ls$isDead()) continue;
+            if (((IPlayer) player).ls$hasAssignedLives() && ((IPlayer) player).ls$isDead()) continue;
             if (hasSoulmate(player)) continue;
             playersToRoll.add(player);
         }
@@ -344,12 +454,12 @@ public class DoubleLife extends Season {
     }
 
     public void distributePlayers() {
-        if (DISABLE_START_TELEPORT) return;
+        if (DISABLE_START_TELEPORT.get()) return;
         if (server == null) return;
         List<ServerPlayer> players = getNonAssignedPlayers();
         if (players.isEmpty()) return;
         if (players.size() == 1) return;
-        PlayerUtils.playSoundToPlayers(players, SoundEvents.ENDERMAN_TELEPORT);
+        ModifiableSound.DOUBLELIFE_DISTRIBUTE.play(players);
 
         for (ServerPlayer player : PlayerUtils.getAllFunctioningPlayers()) {
             player.removeTag("randomTeleport");
@@ -357,11 +467,11 @@ public class DoubleLife extends Season {
 
         for (ServerPlayer player : players) {
             player.addTag("randomTeleport");
-            player.sendSystemMessage(Component.nullToEmpty("§6Woosh!"));
+            ((IPlayer) player).ls$message(ModifiableText.DOUBLELIFE_TELEPORT.get());
         }
         WorldBorder border = server.overworld().getWorldBorder();
         OtherUtils.executeCommand(TextUtils.formatString("spreadplayers {} {} 0 {} false @a[tag=randomTeleport]", border.getCenterX(), border.getCenterZ(), (border.getSize()/2)));
-        PlayerUtils.broadcastMessageToAdmins(Component.nullToEmpty("Randomly distributed players."));
+        PlayerUtils.broadcastMessageToAdmins(ModifiableText.DOUBLELIFE_TELEPORT_SUCCESS.get());
 
         for (ServerPlayer player : PlayerUtils.getAllFunctioningPlayers()) {
             player.removeTag("randomTeleport");
@@ -392,6 +502,7 @@ public class DoubleLife extends Season {
             for (ServerPlayer player : playersToRoll) {
                 if (Objects.equals(soulmatesPrevent.get(player1.getUUID()), player.getUUID())) continue;
                 if (Objects.equals(soulmatesPrevent.get(player.getUUID()), player1.getUUID())) continue;
+                if (SOULBOUND_LIVES_ASSIGN_MATCH.get() && !Objects.equals(((IPlayer)player1).ls$getLives(), ((IPlayer)player).ls$getLives())) continue;
                 player2 = player;
                 break;
             }
@@ -404,7 +515,7 @@ public class DoubleLife extends Season {
         saveSoulmates();
 
         for (ServerPlayer remaining : getNonAssignedPlayers()) {
-            PlayerUtils.broadcastMessageToAdmins(Component.literal("[Double Life] ").append(remaining.getDisplayName()).append(" was not paired with anyone."));
+            PlayerUtils.broadcastMessageToAdmins(ModifiableText.DOUBLELIFE_UNPAIRED.get(remaining.getDisplayName()));
         }
         soulmatesForce.clear();
         soulmatesPrevent.clear();
@@ -422,27 +533,30 @@ public class DoubleLife extends Season {
 
         float newHealth = Math.min(soulmate.getHealth() + amount, soulmate.getMaxHealth());
         soulmate.setHealth(newHealth);
-        TaskScheduler.scheduleTask(1,()-> syncPlayers(player, soulmate));
+        PlayerReference playerRef = PlayerReference.of(player);
+        PlayerReference soulmateRef = PlayerReference.of(soulmate);
+        TaskScheduler.scheduleTask(1,()-> syncPlayers(playerRef.get(), soulmateRef.get()));
     }
 
     @Override
-    public void onPrePlayerDamage(ServerPlayer player, DamageSource source, float amount, CallbackInfoReturnable<Boolean> cir) {
-        super.onPrePlayerDamage(player, source, amount, cir);
-        if (SOULMATES_PVP_ALLOWED) return;
+    public EventResult onPrePlayerDamage(ServerPlayer player, DamageSource source, float amount) {
+        EventResult original = super.onPrePlayerDamage(player, source, amount);
+        if (SOULMATES_PVP_ALLOWED.get()) return original;
 
         ServerPlayer soulmate = getSoulmate(player);
-        if (soulmate == null) return;
+        if (soulmate == null) return original;
 
         if (source.getEntity() instanceof ServerPlayer attacker) {
             if (soulmate == attacker) {
-                cir.setReturnValue(false);
+                return EventResult.DENY;
             }
         }
+        return original;
     }
 
     @Override
-    public void onPlayerDamage(ServerPlayer player, DamageSource source, float amount, CallbackInfo ci) {
-        super.onPlayerDamage(player, source, amount, ci);
+    public void onPlayerDamage(ServerPlayer player, DamageSource source, float amount) {
+        super.onPlayerDamage(player, source, amount);
         if (source.is(DoubleLife.SOULMATE_DAMAGE)) return;
         if (amount == 0) return;
         if (player == null) return;
@@ -459,9 +573,9 @@ public class DoubleLife extends Season {
                     .registryOrThrow(Registries.DAMAGE_TYPE).getHolderOrThrow(SOULMATE_DAMAGE));
             soulmate.hurt(damageSource, 0.0000001F);
             *///?} else {
-            DamageSource damageSource = new DamageSource( soulmate.ls$getServerLevel().registryAccess()
+            DamageSource damageSource = new DamageSource( ((IPlayer) soulmate).ls$getServerLevel().registryAccess()
                     .lookupOrThrow(Registries.DAMAGE_TYPE).getOrThrow(SOULMATE_DAMAGE));
-            soulmate.hurtServer(soulmate.ls$getServerLevel(), damageSource, 0.0000001F);
+            soulmate.hurtServer(((IPlayer) soulmate).ls$getServerLevel(), damageSource, 0.0000001F);
             //?}
         }
 
@@ -469,7 +583,9 @@ public class DoubleLife extends Season {
         if (newHealth <= 0.0F) newHealth = 0.01F;
         soulmate.setHealth(newHealth);
 
-        TaskScheduler.scheduleTask(1,() -> syncPlayers(player, soulmate));
+        PlayerReference playerRef = PlayerReference.of(player);
+        PlayerReference soulmateRef = PlayerReference.of(soulmate);
+        TaskScheduler.scheduleTask(1,() -> syncPlayers(playerRef.get(), soulmateRef.get()));
     }
 
     @Override
@@ -484,12 +600,8 @@ public class DoubleLife extends Season {
 
         if (soulmate == null) return;
         if (!soulmate.isAlive()) return;
-        //? if <= 1.21.9 {
-        /*boolean keepInventory = OtherUtils.getBooleanGameRule(player.ls$getServerLevel(), GameRules.RULE_KEEPINVENTORY);
-        *///?} else {
-        boolean keepInventory = OtherUtils.getBooleanGameRule(player.ls$getServerLevel(), GameRules.KEEP_INVENTORY);
-        //?}
-        if (SOULBOUND_INVENTORIES && server != null && !keepInventory) {
+        boolean keepInventory = OtherUtils.getBooleanGameRule(((IPlayer) player).ls$getServerLevel(), GameRules.KEEP_INVENTORY);
+        if (SOULBOUND_INVENTORIES.get() && server != null && !keepInventory) {
             soulmate.getInventory().clearContent();
         }
 
@@ -500,15 +612,15 @@ public class DoubleLife extends Season {
         soulmate.setLastHurtByPlayer(player);
         soulmate.hurt(damageSource, 1000);
          *///?} else {
-        DamageSource damageSource = new DamageSource( soulmate.ls$getServerLevel().registryAccess()
+        DamageSource damageSource = new DamageSource( ((IPlayer) soulmate).ls$getServerLevel().registryAccess()
                 .lookupOrThrow(Registries.DAMAGE_TYPE).getOrThrow(SOULMATE_DAMAGE));
         soulmate.setLastHurtByMob(player);
         //? if <= 1.21.4 {
-        /*soulmate.setLastHurtByPlayer(player);
-        *///?} else {
+        //soulmate.setLastHurtByPlayer(player);
+        //?} else {
         soulmate.setLastHurtByPlayer(player, 100);
         //?}
-        soulmate.hurtServer(soulmate.ls$getServerLevel(), damageSource, 1000);
+        soulmate.hurtServer(((IPlayer) soulmate).ls$getServerLevel(), damageSource, 1000);
         //?}
 
 
@@ -536,14 +648,16 @@ public class DoubleLife extends Season {
                 soulmate.setHealth(sharedHealth);
             }
         }
-        
-        Integer soulmateLives = soulmate.ls$getLives();
-        Integer playerLives = player.ls$getLives();
-        if (soulmateLives != null && playerLives != null)  {
-            if (!Objects.equals(soulmateLives, playerLives)) {
-                int minLives = Math.min(soulmateLives,playerLives);
-                player.ls$setLives(minLives);
-                soulmate.ls$setLives(minLives);
+
+        if (SOULBOUND_LIVES.get()) {
+            Integer soulmateLives = ((IPlayer)soulmate).ls$getLives();
+            Integer playerLives = ((IPlayer) player).ls$getLives();
+            if (soulmateLives != null && playerLives != null)  {
+                if (!Objects.equals(soulmateLives, playerLives)) {
+                    int minLives = Math.min(soulmateLives,playerLives);
+                    ((IPlayer) player).ls$setLives(minLives);
+                    ((IPlayer) soulmate).ls$setLives(minLives);
+                }
             }
         }
 
@@ -552,13 +666,14 @@ public class DoubleLife extends Season {
     }
 
     public void syncSoulboundLives(ServerPlayer player) {
+        if (!SOULBOUND_LIVES.get()) return;
         if (player == null) return;
-        Integer lives = player.ls$getLives();
+        Integer lives = ((IPlayer) player).ls$getLives();
         ServerPlayer soulmate = getSoulmate(player);
         if (lives == null) return;
         if (soulmate == null) return;
         if (!player.isAlive() || !soulmate.isAlive()) return;
-        soulmate.ls$setLives(lives);
+        ((IPlayer) soulmate).ls$setLives(lives);
     }
 
     public void canFoodHeal(ServerPlayer player, CallbackInfoReturnable<Boolean> cir) {
@@ -611,7 +726,7 @@ public class DoubleLife extends Season {
     }
 
     public void updateFood(ServerPlayer player, ServerPlayer soulmate) {
-        if (!SOULBOUND_FOOD) return;
+        if (!SOULBOUND_FOOD.get()) return;
         IHungerManager hungerManager1 = (IHungerManager) player.getFoodData();
         IHungerManager hungerManager2 = (IHungerManager) soulmate.getFoodData();
         if (hungerManager1 == null || hungerManager2 == null) return;
@@ -622,7 +737,7 @@ public class DoubleLife extends Season {
     }
 
     public void updateFoodFrom(ServerPlayer player) {
-        if (!SOULBOUND_FOOD) return;
+        if (!SOULBOUND_FOOD.get()) return;
         if (player == null) return;
         ServerPlayer soulmate = getSoulmate(player);
         if (soulmate == null) return;
@@ -643,15 +758,15 @@ public class DoubleLife extends Season {
     }
 
     @Override
-    public void onUpdatedInventory(ServerPlayer player) {
-        super.onUpdatedInventory(player);
+    public void onUpdatedInventory(ServerPlayer player, Inventory inventory) {
+        super.onUpdatedInventory(player, inventory);
         ServerPlayer soulmate = getSoulmate(player);
         if (soulmate == null) return;
         syncPlayerInventory(player, soulmate);
     }
 
     public void syncPlayerInventory(ServerPlayer player, ServerPlayer soulmate) {
-        if (!SOULBOUND_INVENTORIES) return;
+        if (!SOULBOUND_INVENTORIES.get()) return;
         if (isRecentlyDead(player) && isRecentlyDead(soulmate)) return;
         boolean swapDirection = false;
         if (isRecentlyDead(player) && !isRecentlyDead(soulmate)) swapDirection = true;
@@ -694,11 +809,13 @@ public class DoubleLife extends Season {
     }
 
     public void syncStatusEffectsFrom(ServerPlayer player, MobEffectInstance effect, boolean add) {
-        TaskScheduler.scheduleTask(0, () -> delayedSyncStatusEffectsFrom(player, effect, add));
+        PlayerReference ref = PlayerReference.of(player);
+        TaskScheduler.scheduleTask(0, () -> delayedSyncStatusEffectsFrom(ref.get(), effect, add));
     }
 
     public void delayedSyncStatusEffectsFrom(ServerPlayer player, MobEffectInstance effect, boolean add) {
-        if (!SOULBOUND_EFFECTS) return;
+        if (player == null) return;
+        if (!SOULBOUND_EFFECTS.get()) return;
         ServerPlayer soulmate = getSoulmate(player);
         if (soulmate == null) return;
 
@@ -719,24 +836,33 @@ public class DoubleLife extends Season {
 
     public void checkForEnding() {
         List<ServerPlayer> remainingPlayers = livesManager.getAlivePlayers();
-        if (remainingPlayers.size() == 2 && BREAKUP_LAST_PAIR_STANDING) {
+        if (remainingPlayers.size() == 2 && BREAKUP_LAST_PAIR_STANDING.get()) {
             ServerPlayer player1 = remainingPlayers.get(0);
             ServerPlayer player2 = remainingPlayers.get(1);
             if (hasSoulmate(player1) && hasSoulmate(player2)) {
                 if (getSoulmate(player1) == player2) {
                     resetSoulmate(player1);
-                    List<ServerPlayer> allPlayers = PlayerUtils.getAllPlayers();
+                    PlayerListReference allPlayersRef = PlayerListReference.of(PlayerUtils.getAllPlayers());
+                    PlayerReference ref1 = PlayerReference.of(player1);
+                    PlayerReference ref2 = PlayerReference.of(player2);
+
                     TaskScheduler.scheduleTask(Time.seconds(10), () -> {
-                        PlayerUtils.sendTitleWithSubtitleToPlayers(allPlayers, Component.empty(), Component.nullToEmpty("§aYour fate is your own..."), 20, 40, 20);
+                        PlayerUtils.sendTitleWithSubtitleToPlayers(allPlayersRef.get(), ModifiableText.DOUBLELIFE_LASTPAIR_PT1_TITLE.get(), ModifiableText.DOUBLELIFE_LASTPAIR_PT1_SUBTITLE.get(), 20, 40, 20);
                     });
                     TaskScheduler.scheduleTask(Time.seconds(15), () -> {
-                        PlayerUtils.sendTitleWithSubtitleToPlayers(allPlayers, Component.empty(), Component.nullToEmpty("§cThere can only be one winner."), 20, 40, 20);
+                        PlayerUtils.sendTitleWithSubtitleToPlayers(allPlayersRef.get(), ModifiableText.DOUBLELIFE_LASTPAIR_PT2_TITLE.get(), ModifiableText.DOUBLELIFE_LASTPAIR_PT2_SUBTITLE.get(), 20, 40, 20);
                     });
                     TaskScheduler.scheduleTask(Time.seconds(19), () -> {
-                        LevelUtils.summonHarmlessLightning(player1);
-                        LevelUtils.summonHarmlessLightning(player2);
-                        player1.ls$hurt(player1.damageSources().lightningBolt(), 0.0000001F);
-                        player2.ls$hurt(player2.damageSources().lightningBolt(), 0.0000001F);
+                        ServerPlayer player1New = ref1.get();
+                        ServerPlayer player2New = ref2.get();
+                        if (player1New != null) {
+                            LevelUtils.summonHarmlessLightning(player1New);
+                            ((IPlayer) player1New).ls$hurt(player1New.damageSources().lightningBolt(), 0.0000001F);
+                        }
+                        if (player2New != null) {
+                            LevelUtils.summonHarmlessLightning(player2New);
+                            ((IPlayer) player2New).ls$hurt(player2New.damageSources().lightningBolt(), 0.0000001F);
+                        }
                     });
                 }
             }

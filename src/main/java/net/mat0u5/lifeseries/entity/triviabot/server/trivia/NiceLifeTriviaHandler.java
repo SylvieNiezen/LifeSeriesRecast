@@ -1,16 +1,24 @@
 package net.mat0u5.lifeseries.entity.triviabot.server.trivia;
 
+import net.mat0u5.lifeseries.config.modifiable.ModifiableSound;
+import net.mat0u5.lifeseries.config.modifiable.ModifiableText;
 import net.mat0u5.lifeseries.entity.triviabot.TriviaBot;
-import net.mat0u5.lifeseries.network.NetworkHandlerServer;
+import net.mat0u5.lifeseries.network.LifeSeriesNetworkHandlerServer;
+import net.mat0u5.lifeseries.network.packets.simple.SimplePackets;
 import net.mat0u5.lifeseries.seasons.season.nicelife.NiceLifeTriviaManager;
 import net.mat0u5.lifeseries.seasons.season.nicelife.NiceLifeVotingManager;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.trivia.TriviaQuestion;
-import net.mat0u5.lifeseries.utils.enums.PacketNames;
-import net.mat0u5.lifeseries.utils.other.*;
+import net.mat0u5.lifeseries.utils.interfaces.IPlayer;
+import net.mat0u5.lifeseries.utils.other.IdentifierHelper;
+import net.mat0u5.lifeseries.utils.other.OtherUtils;
+import net.mat0u5.lifeseries.utils.other.TaskScheduler;
 import net.mat0u5.lifeseries.utils.player.PlayerUtils;
+import net.mat0u5.lifeseries.utils.world.DatapackIntegration;
 import net.mat0u5.lifeseries.utils.world.ItemSpawner;
-import net.mat0u5.lifeseries.utils.world.ItemStackUtils;
-import net.mat0u5.lifeseries.utils.world.LevelUtils;
+import net.mat0u5.matlib.utils.other.Time;
+import net.mat0u5.matlib.utils.other.Tuple;
+import net.mat0u5.matlib.utils.world.ItemStackUtils;
+import net.mat0u5.matlib.utils.world.LevelUtils;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -30,23 +38,26 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
-import static net.mat0u5.lifeseries.Main.livesManager;
-import static net.mat0u5.lifeseries.Main.server;
+import static net.mat0u5.lifeseries.LifeSeries.livesManager;
+import static net.mat0u5.matlib.MatLib.server;
 
 //? if <= 1.20.5 {
 /*import net.minecraft.world.item.EnchantedBookItem;
 import net.minecraft.world.item.enchantment.EnchantmentInstance;
 *///?}
 //? if <= 1.20.3 {
-/*import net.minecraft.world.item.alchemy.PotionUtils;
- *///?} else {
+//import net.minecraft.world.item.alchemy.PotionUtils;
+ //?} else {
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.component.CustomData;
 //?}
-
 //? if >= 1.21.9 {
-import net.minecraft.world.entity.EntityType;
+//? if <= 26.1 {
+//import net.minecraft.world.entity.EntityType;
+//?} else {
+import net.minecraft.world.entity.EntityTypes;
+//?}
 import net.minecraft.world.item.component.TypedEntityData;
 //?}
 
@@ -77,7 +88,7 @@ public class NiceLifeTriviaHandler extends TriviaHandler {
     }
 
     public void setTimeBasedOnDifficulty(int difficulty) {
-        timeToComplete = NiceLifeTriviaManager.QUESTION_TIME;
+        timeToComplete = NiceLifeTriviaManager.QUESTION_TIME.get();
     }
 
     public void tick() {
@@ -142,7 +153,11 @@ public class NiceLifeTriviaHandler extends TriviaHandler {
             if (bot.interactedWith() && getRemainingTicks() <= 0) {
                 if (!bot.ranOutOfTime()) {
                     if (boundPlayer != null) {
-                        NetworkHandlerServer.sendStringPacket(boundPlayer, PacketNames.RESET_TRIVIA, "true");
+                        SimplePackets.RESET_TRIVIA.sendToClient(boundPlayer);
+                        DatapackIntegration.EVENT_TRIVIA_FAIL_TIME.trigger(List.of(
+                                new DatapackIntegration.Events.MacroEntry("Player", boundPlayer.getScoreboardName()),
+                                new DatapackIntegration.Events.MacroEntry("TriviaBot", bot.getStringUUID())
+                        ));
                     }
                     TaskScheduler.scheduleTask(40, () -> {
                         bot.setSubmittedAnswer(true);
@@ -188,7 +203,7 @@ public class NiceLifeTriviaHandler extends TriviaHandler {
     public void landingTick(ServerLevel level) {
         sameStateTime.tick();
         turnToBed(1000);
-        if (bot.position().y() < (spawnInfo.spawnPos().getY()+botPosOffset.y) || sameStateTime.isLarger(Time.seconds(30))) {
+        if (bot.position().y() < (spawnInfo.spawnPos().getY()+botPosOffset.y) || sameStateTime.isLargerThan(Time.seconds(30))) {
             bot.setDeltaMovement(0, 0,0);
             bot.setPos(bot.position().x, spawnInfo.spawnPos().getY()+botPosOffset.y, bot.position().z);
             changeStateTo(BotState.LANDED);
@@ -202,7 +217,7 @@ public class NiceLifeTriviaHandler extends TriviaHandler {
                 if (state.getCollisionShape(level, pos).isEmpty()) {
                     continue;
                 }
-                level.destroyBlock(pos, NiceLifeTriviaManager.BREAKING_DROPS_RESOURCES);
+                level.destroyBlock(pos, NiceLifeTriviaManager.BREAKING_DROPS_RESOURCES.get());
             }
         }
         else {
@@ -258,7 +273,7 @@ public class NiceLifeTriviaHandler extends TriviaHandler {
         bot.setDeltaMovement(speed);
 
         boolean atPos = botPos.distanceTo(bedPos) <= 0.2;
-        if (atPos || sameStateTime.isLarger(Time.seconds(10))) {
+        if (atPos || sameStateTime.isLargerThan(Time.seconds(10))) {
             if (!atPos) {
                 LevelUtils.teleport(bot, level, Vec3.atBottomCenterOf(spawnInfo.bedPos()).add(botPosOffset));
             }
@@ -280,7 +295,7 @@ public class NiceLifeTriviaHandler extends TriviaHandler {
         sameStateTime.tick();
         bot.setDeltaMovement(0, 0, 0);
         turnToBed(20);
-        if (sameStateTime.isLarger(NiceLifeVotingManager.VOTING_TIME.copy().add(Time.seconds(35)))) {
+        if (sameStateTime.getSeconds() >= NiceLifeTriviaManager.QUESTION_TIME.get() + 35) {
             changeStateTo(BotState.LEAVING);
         }
     }
@@ -301,7 +316,7 @@ public class NiceLifeTriviaHandler extends TriviaHandler {
         }
 
         bot.setDeltaMovement(0,velocity,0);
-        if (sameStateTime.isLarger(Time.seconds(10))) {
+        if (sameStateTime.isLargerThan(Time.seconds(10))) {
             changeStateTo(BotState.FINISHED);
             bot.serverData.despawn();
         }
@@ -326,7 +341,7 @@ public class NiceLifeTriviaHandler extends TriviaHandler {
         Vec3 speed = new Vec3(speedX, 0,speedZ);
         bot.setDeltaMovement(speed);
         boolean atPos = botPos.distanceTo(leavePos) <= 0.2;
-        if (atPos || sameStateTime.isLarger(Time.seconds(10))) {
+        if (atPos || sameStateTime.isLargerThan(Time.seconds(10))) {
             if (!atPos) {
                 LevelUtils.teleport(bot, level, Vec3.atBottomCenterOf(spawnInfo.spawnPos()).add(botPosOffset));
             }
@@ -339,9 +354,9 @@ public class NiceLifeTriviaHandler extends TriviaHandler {
         turnToBed(20);
         bot.setDeltaMovement(0, 0, 0);
         Time remainingVotingTime = NiceLifeVotingManager.VOTING_TIME.diff(sameStateTime);
-        NetworkHandlerServer.sendNumberPacket(bot.serverData.getBoundPlayer(), PacketNames.VOTING_TIME, remainingVotingTime.getSeconds());
-        if (sameStateTime.isLarger(NiceLifeVotingManager.VOTING_TIME)) {
-            NetworkHandlerServer.sendNumberPacket(bot.serverData.getBoundPlayer(), PacketNames.VOTING_TIME, 0);
+        SimplePackets.VOTING_TIME.sendToClient(remainingVotingTime.getSeconds(), bot.serverData.getBoundPlayer());
+        if (sameStateTime.isLargerThan(NiceLifeVotingManager.VOTING_TIME)) {
+            SimplePackets.VOTING_TIME.sendToClient(0, bot.serverData.getBoundPlayer());
             changeStateTo(BotState.LEAVING);
         }
     }
@@ -356,8 +371,7 @@ public class NiceLifeTriviaHandler extends TriviaHandler {
             bot.setWaving(78);
         }
         if (newState == BotState.LEAVING) {
-            SoundEvent sound = SoundEvent.createVariableRangeEvent(IdentifierHelper.vanilla("nicelife_santabot_turn"));
-            PlayerUtils.playSoundToPlayer(bot.serverData.getBoundPlayer(), sound, 0.65f, 1);
+            ModifiableSound.NICELIFE_SANTABOT_TURN.play(bot.serverData.getBoundPlayer(), 0.65f, 1);
             TaskScheduler.scheduleTask(40, () -> {
                 for (ItemEntity item : droppedItems) {
                     if (item == null) continue;
@@ -366,18 +380,15 @@ public class NiceLifeTriviaHandler extends TriviaHandler {
             });
         }
         if (newState == BotState.FLYING_UP) {
-            NetworkHandlerServer.sendStringPacket(bot.serverData.getBoundPlayer(), PacketNames.HIDE_SLEEP_DARKNESS, "false");
-            SoundEvent sound = SoundEvent.createVariableRangeEvent(IdentifierHelper.vanilla("nicelife_santabot_away"));
-            PlayerUtils.playSoundToPlayer(bot.serverData.getBoundPlayer(), sound, 0.65f, 1);
+            SimplePackets.HIDE_SLEEP_DARKNESS.sendToClient(false, bot.serverData.getBoundPlayer());
+            ModifiableSound.NICELIFE_SANTABOT_AWAY.play(bot.serverData.getBoundPlayer(), 0.65f, 1);
         }
     }
 
     public boolean handleAnswer(int answer) {
         if (super.handleAnswer(answer)) {
             bot.setAnalyzingTime(87);
-            PlayerUtils.playSoundToPlayer(
-                    bot.serverData.getBoundPlayer(),
-                    SoundEvent.createVariableRangeEvent(IdentifierHelper.vanilla("nicelife_santabot_analyzing")), 1f, 1);
+            ModifiableSound.NICELIFE_SANTABOT_ANALYZING.play(bot.serverData.getBoundPlayer());
             return true;
         }
         return false;
@@ -392,9 +403,9 @@ public class NiceLifeTriviaHandler extends TriviaHandler {
         TaskScheduler.scheduleTask(174+107, () -> spawnItemForPlayer(true));
         TaskScheduler.scheduleTask(174+126, () -> spawnItemForPlayer(true));
 
-        SoundEvent sound = OtherUtils.getRandomSound("nicelife_santabot_correct", 1, 6);
+        SoundEvent randomSound = OtherUtils.getRandomSound("nicelife_santabot_correct", 1, 6);
         TaskScheduler.scheduleTask(174, () -> {
-            PlayerUtils.playSoundToPlayer(bot.serverData.getBoundPlayer(), sound, 0.65f, 1);
+            PlayerUtils.playSoundToPlayer(bot.serverData.getBoundPlayer(), randomSound, 0.65f, 1);
         });
         TaskScheduler.scheduleTask(174+140, () -> {
             if (startVoting()) {
@@ -420,19 +431,17 @@ public class NiceLifeTriviaHandler extends TriviaHandler {
                 }
             }
             else {
-                if (player.ls$isOnAtLeastLives(2, false) || NiceLifeVotingManager.REDS_ON_NAUGHTY_LIST) {
+                if (((IPlayer) player).ls$isOnAtLeastLives(2, false) || NiceLifeVotingManager.REDS_ON_NAUGHTY_LIST.get()) {
                     availableForVoting.add(player.getScoreboardName());
                 }
             }
         }
         if (availableForVoting.isEmpty()) return false;
 
-        String screenName = (voteType == NiceLifeVotingManager.VoteType.NICE_LIST) ? "Vote for who's been nice" : "Vote for who's been naughty";
-        NetworkHandlerServer.sendVoteScreenPacket(boundPlayer, screenName, true, false, true, availableForVoting);
+        String screenName = (voteType == NiceLifeVotingManager.VoteType.NICE_LIST) ? ModifiableText.NICELIFE_TRIVIA_VOTE_NICELIST.getString() : ModifiableText.NICELIFE_TRIVIA_VOTE_NAUGHTYLIST.getString();
+        LifeSeriesNetworkHandlerServer.sendVoteScreenPacket(boundPlayer, screenName, true, false, true, availableForVoting);
         NiceLifeVotingManager.allowedToVote.add(boundPlayer.getUUID());
-        //TODO add the voting sound - "nicelife_santabot_vote"
-        SoundEvent sound = SoundEvent.createVariableRangeEvent(IdentifierHelper.vanilla("nicelife_santabot_suspense"));
-        PlayerUtils.playSoundToPlayer(bot.serverData.getBoundPlayer(), sound, 0.65f, 1);
+        ModifiableSound.NICELIFE_SANTABOT_VOTE.play(bot.serverData.getBoundPlayer(), 0.75f, 1);
         return true;
     }
 
@@ -444,9 +453,9 @@ public class NiceLifeTriviaHandler extends TriviaHandler {
         int delay = bot.ranOutOfTime() ? 0 : 174;
         TaskScheduler.scheduleTask(delay+115, () -> spawnItemForPlayer(false));
         TaskScheduler.scheduleTask(delay+135, () -> spawnItemForPlayer(false));
-        SoundEvent sound = OtherUtils.getRandomSound("nicelife_santabot_incorrect", 1, 6);
+        SoundEvent randomSound = OtherUtils.getRandomSound("nicelife_santabot_incorrect", 1, 6);
         TaskScheduler.scheduleTask(delay, () -> {
-            PlayerUtils.playSoundToPlayer(bot.serverData.getBoundPlayer(), sound, 0.65f, 1);
+            PlayerUtils.playSoundToPlayer(bot.serverData.getBoundPlayer(), randomSound, 0.65f, 1);
         });
         TaskScheduler.scheduleTask(delay+160, () -> {
             changeStateTo(BotState.LEAVING);
@@ -460,8 +469,8 @@ public class NiceLifeTriviaHandler extends TriviaHandler {
         if (bot.serverData.getBoundPlayer() == null) return;
         Vec3 pos = bot.position().add(0,1,0);
         //? if <= 1.21 {
-        /*Vec3 towardsArm = Vec3.atLowerCornerOf(spawnInfo.bedDirection().getCounterClockWise().getNormal());
-        *///?} else {
+        //Vec3 towardsArm = Vec3.atLowerCornerOf(spawnInfo.bedDirection().getCounterClockWise().getNormal());
+        //?} else {
         Vec3 towardsArm = spawnInfo.bedDirection().getCounterClockWise().getUnitVec3();
         //?}
         pos = pos.add(towardsArm.scale(0.6));
@@ -538,11 +547,9 @@ public class NiceLifeTriviaHandler extends TriviaHandler {
         itemSpawner.addItem(new ItemStack(Items.ENCHANTING_TABLE, 1), 10);
 
         //Enchanted Books
-        //? if <= 1.20.3 {
-        /*itemSpawner.addItem(Objects.requireNonNull(EnchantedBookItem.createForEnchantment(new EnchantmentInstance(Enchantments.FALL_PROTECTION, 3))), 10);
-        *///?} else if <= 1.20.5 {
-        /*itemSpawner.addItem(Objects.requireNonNull(EnchantedBookItem.createForEnchantment(new EnchantmentInstance(Enchantments.FEATHER_FALLING, 3))), 10);
-        *///?} else {
+        //? if <= 1.20.5 {
+        //itemSpawner.addItem(Objects.requireNonNull(EnchantedBookItem.createForEnchantment(new EnchantmentInstance(Enchantments.FEATHER_FALLING, 3))), 10);
+        //?} else {
         itemSpawner.addItem(Objects.requireNonNull(ItemStackUtils.createEnchantedBook(Enchantments.FEATHER_FALLING, 3)), 10);
         //?}
 
@@ -610,15 +617,15 @@ public class NiceLifeTriviaHandler extends TriviaHandler {
 
 
         //? if < 1.20.5 {
-        /*camel.setTag(nbtCompCamel);
-        *///?} else {
+        //camel.setTag(nbtCompCamel);
+        //?} else {
         CustomData nbtCamel= CustomData.of(nbtCompCamel);
         //?}
 
         //? if >=1.20.5 && <= 1.21.6 {
-        /*camel.set(DataComponents.ENTITY_DATA, nbtCamel);
-        *///?} else if > 1.21.6 {
-        camel.set(DataComponents.ENTITY_DATA, TypedEntityData.of(EntityType.CAMEL, nbtCamel.copyTag()));
+        //camel.set(DataComponents.ENTITY_DATA, nbtCamel);
+        //?} else if > 1.21.6 {
+        camel.set(DataComponents.ENTITY_DATA, TypedEntityData.of(EntityTypes.CAMEL, nbtCamel.copyTag()));
         //?}
         itemSpawner.addItem(camel, 10);
     }

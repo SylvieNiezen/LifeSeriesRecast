@@ -2,18 +2,20 @@ package net.mat0u5.lifeseries.seasons.season.wildlife;
 
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.StringArgumentType;
-import net.mat0u5.lifeseries.command.manager.Command;
+import net.mat0u5.lifeseries.LifeSeries;
+import net.mat0u5.lifeseries.command.manager.CustomCommand;
 import net.mat0u5.lifeseries.compatibilities.CompatibilityManager;
 import net.mat0u5.lifeseries.compatibilities.voicechat.VoicechatMain;
+import net.mat0u5.lifeseries.config.modifiable.ModifiableText;
 import net.mat0u5.lifeseries.entity.triviabot.server.trivia.WildLifeTriviaHandler;
 import net.mat0u5.lifeseries.seasons.season.Seasons;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.trivia.TriviaQuestion;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.trivia.TriviaQuestionManager;
+import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.trivia.TriviaSkins;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.trivia.TriviaWildcard;
-import net.mat0u5.lifeseries.utils.other.OtherUtils;
-import net.mat0u5.lifeseries.utils.other.TextUtils;
-import net.mat0u5.lifeseries.utils.other.Tuple;
-import net.mat0u5.lifeseries.utils.player.PermissionManager;
+import net.mat0u5.matlib.utils.other.ActionText;
+import net.mat0u5.matlib.utils.other.Tuple;
+import net.mat0u5.matlib.utils.player.PermissionManager;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.commands.arguments.EntityArgument;
@@ -22,13 +24,11 @@ import net.minecraft.server.level.ServerPlayer;
 
 import java.util.*;
 
-import static net.mat0u5.lifeseries.Main.currentSeason;
-
-public class WildLifeTriviaCommand extends Command {
+public class WildLifeTriviaCommand extends CustomCommand {
 
     @Override
     public boolean isAllowed() {
-        return currentSeason.getSeason() == Seasons.WILD_LIFE;
+        return LifeSeries.isSeason(Seasons.WILD_LIFE);
     }
 
     @Override
@@ -76,7 +76,7 @@ public class WildLifeTriviaCommand extends Command {
                         )
                         .then(literal("bot")
                                 .requires(source -> isAllowed())
-                                .then(literal("spawnFor")
+                                .then(literal("spawn")
                                         .then(argument("player", EntityArgument.players())
                                                 .executes(context -> spawnBotFor(
                                                         context.getSource(),
@@ -126,14 +126,60 @@ public class WildLifeTriviaCommand extends Command {
                                         )
                                 )
                         )
+                        .then(literal("textures")
+                                .requires(PermissionManager::isAdmin)
+                                .executes(context -> getTriviaTexturesInfo(context.getSource()))
+                                .then(literal("list")
+                                        .executes(context -> getTriviaTextures(context.getSource()))
+                                )
+                                .then(literal("info")
+                                        .executes(context -> getTriviaTexturesInfo(context.getSource()))
+                                )
+                                .then(literal("reload")
+                                        .executes(context -> triviaTexturesReload(context.getSource()))
+                                )
+                        )
         );
+    }
+
+    public int triviaTexturesReload(CommandSourceStack source) {
+        if (checkBanned(source)) return -1;
+        ServerPlayer player = source.getPlayer();
+        if (player == null) return -1;
+
+        sendCommandFeedback(source, ModifiableText.WILDLIFE_TRIVIA_TEXTURES_RELOAD.get());
+        TriviaSkins.sendTextures();
+        TriviaWildcard.reloadSkins();
+
+        return 1;
+    }
+
+    public int getTriviaTexturesInfo(CommandSourceStack source) {
+        if (checkBanned(source)) return -1;
+        ServerPlayer player = source.getPlayer();
+        if (player == null) return -1;
+
+        sendCommandFeedbackQuiet(source, ModifiableText.WILDLIFE_TRIVIA_TEXTURE_INFO.get(ActionText.hereTextOpenURL("https://mat0u5.github.io/LifeSeries-docs/config/wild-life-trivia")));
+
+        return 1;
+    }
+
+    public int getTriviaTextures(CommandSourceStack source) {
+        if (checkBanned(source)) return -1;
+        List<String> textures = TriviaSkins.getAllSkins();
+        if (textures.isEmpty()) {
+            sendCommandFeedbackQuiet(source, ModifiableText.WILDLIFE_TRIVIA_TEXTURES_NONE.get());
+            return -1;
+        }
+        sendCommandFeedbackQuiet(source, ModifiableText.WILDLIFE_TRIVIA_TEXTURES_LIST.get(textures));
+        return 1;
     }
 
     private static Random rnd = new Random();
     public int setPunishment(CommandSourceStack source, Collection<ServerPlayer> targets, String punishment) {
         if (checkBanned(source)) return -1;
         if (!CompatibilityManager.voicechatLoaded() && punishment.equals("robotic_voice")) {
-            source.sendFailure(Component.nullToEmpty("The server does not have Simple Voice Chat installed"));
+            sendCommandFailure(source, ModifiableText.MOD_SVC_MISSING_SERVER.get());
             return -1;
         }
 
@@ -203,19 +249,19 @@ public class WildLifeTriviaCommand extends Command {
 
         if (punishment.equals("robotic_voice") && totalSVC == 0) {
             if (targets.size() == 1) {
-                source.sendFailure(TextUtils.format("{} does not have Simple Voice Chat installed", targets.iterator().next()));
+                sendCommandFailure(source, ModifiableText.MOD_SVC_MISSING.get(targets.iterator().next()));
             }
             else {
-                source.sendFailure(Component.nullToEmpty("None of the targets have Simple Voice Chat installed"));
+                sendCommandFailure(source, ModifiableText.MOD_SVC_MISSING_ALL.get());
             }
             return -1;
         }
 
         if (targets.size() == 1) {
-            OtherUtils.sendCommandFeedback(source, TextUtils.format("Punished {} with {}", targets.iterator().next(), punishment));
+            sendCommandFeedback(source, ModifiableText.WILDLIFE_TRIVIA_PUNISHMENT_SET_SINGLE.get(targets.iterator().next(), punishment));
         }
         else {
-            OtherUtils.sendCommandFeedback(source, TextUtils.format("Punished {} targets with {}", targets.size(), punishment));
+            sendCommandFeedback(source, ModifiableText.WILDLIFE_TRIVIA_PUNISHMENT_SET_MULTIPLE.get(targets.size(), punishment));
         }
         return 1;
     }
@@ -227,10 +273,10 @@ public class WildLifeTriviaCommand extends Command {
         }
 
         if (targets.size() == 1) {
-            OtherUtils.sendCommandFeedback(source, TextUtils.format("Cleared {}'s trivia punishments", targets.iterator().next()));
+            sendCommandFeedback(source, ModifiableText.WILDLIFE_TRIVIA_PUNISHMENT_CLEAR_SINGLE.get(targets.iterator().next()));
         }
         else {
-            OtherUtils.sendCommandFeedback(source, TextUtils.format("Cleared trivia punishments for {} targets", targets.size()));
+            sendCommandFeedback(source, ModifiableText.WILDLIFE_TRIVIA_PUNISHMENT_CLEAR_MULTIPLE.get(targets.size()));
         }
         return 1;
     }
@@ -243,10 +289,10 @@ public class WildLifeTriviaCommand extends Command {
         }
 
         if (targets.size() == 1) {
-            OtherUtils.sendCommandFeedback(source, TextUtils.format("Spawned a trivia bot for {}", targets.iterator().next()));
+            sendCommandFeedback(source, ModifiableText.WILDLIFE_TRIVIA_BOT_SPAWN_SINGLE.get(targets.iterator().next()));
         }
         else {
-            OtherUtils.sendCommandFeedback(source, TextUtils.format("Spawned a trivia bot for {} targets", targets.size()));
+            sendCommandFeedback(source, ModifiableText.WILDLIFE_TRIVIA_BOT_SPAWN_MULTIPLE.get(targets.size()));
         }
 
         return 1;
@@ -293,7 +339,7 @@ public class WildLifeTriviaCommand extends Command {
         }
 
         if (triviaQuestion == null) {
-            source.sendFailure(Component.nullToEmpty("Could not find trivia with that question."));
+            sendCommandFailure(source, ModifiableText.WILDLIFE_TRIVIA_QUESTION_INVALID.get());
             return -1;
         }
 
@@ -303,14 +349,14 @@ public class WildLifeTriviaCommand extends Command {
 
         for (ServerPlayer player : targets) {
             UUID uuid = player.getUUID();
-            TriviaWildcard.preAssignedTrivia.put(uuid, new Tuple<>(difficultyInt, triviaQuestion));
+            TriviaWildcard.preAssignedTrivia.put(uuid, Tuple.of(difficultyInt, triviaQuestion));
         }
 
         if (targets.size() == 1) {
-            OtherUtils.sendCommandFeedback(source, TextUtils.format("Assigned {}'s trivia", targets.iterator().next()));
+            sendCommandFeedback(source, ModifiableText.WILDLIFE_TRIVIA_SET_SINGLE.get(targets.iterator().next()));
         }
         else {
-            OtherUtils.sendCommandFeedback(source, TextUtils.format("Assigned trivia of {} targets", targets.size()));
+            sendCommandFeedback(source, ModifiableText.WILDLIFE_TRIVIA_SET_MULTIPLE.get(targets.size()));
         }
 
         return 1;
@@ -324,10 +370,10 @@ public class WildLifeTriviaCommand extends Command {
         }
 
         if (targets.size() == 1) {
-            OtherUtils.sendCommandFeedback(source, TextUtils.format("Reset {}'s assigned trivia", targets.iterator().next()));
+            sendCommandFeedback(source, ModifiableText.WILDLIFE_TRIVIA_RESET_SINGLE.get(targets.iterator().next()));
         }
         else {
-            OtherUtils.sendCommandFeedback(source, TextUtils.format("Reset assigned trivia of {} targets", targets.size()));
+            sendCommandFeedback(source, ModifiableText.WILDLIFE_TRIVIA_RESET_MULTIPLE.get(targets.size()));
         }
 
         return 1;

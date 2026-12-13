@@ -1,27 +1,28 @@
 package net.mat0u5.lifeseries.entity.triviabot.server;
 
+import net.mat0u5.lifeseries.LifeSeries;
 import net.mat0u5.lifeseries.entity.PlayerBoundEntity;
 import net.mat0u5.lifeseries.entity.triviabot.TriviaBot;
-import net.mat0u5.lifeseries.network.NetworkHandlerServer;
 import net.mat0u5.lifeseries.seasons.season.Seasons;
 import net.mat0u5.lifeseries.seasons.season.nicelife.NiceLifeTriviaManager;
-import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.WildcardManager;
-import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.Wildcards;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.superpowers.Superpowers;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.superpowers.SuperpowersWildcard;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.trivia.TriviaWildcard;
-import net.mat0u5.lifeseries.utils.enums.PacketNames;
-import net.mat0u5.lifeseries.utils.world.LevelUtils;
-import net.minecraft.core.SectionPos;
+import net.mat0u5.lifeseries.seasons.subin.SubInManager;
+import net.mat0u5.lifeseries.utils.interfaces.IPlayer;
+import net.mat0u5.lifeseries.utils.other.OtherUtils;
+import net.mat0u5.matlib.utils.world.LevelUtils;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.TicketType;
-import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.Locale;
 import java.util.UUID;
 
-import static net.mat0u5.lifeseries.Main.currentSeason;
+//? if <= 1.21.4
+//import net.minecraft.world.level.ChunkPos;
 
 public class TriviaBotServerData implements PlayerBoundEntity {
     private TriviaBot bot;
@@ -59,6 +60,7 @@ public class TriviaBotServerData implements PlayerBoundEntity {
 
     public void tick() {
         if (bot.level().isClientSide()) return;
+        bot.setSantaBot(LifeSeries.isSeason(Seasons.NICE_LIFE));
         if (despawnChecks()) return;
         bot.pathfinding.tick();
         bot.triviaHandler.tick();
@@ -70,7 +72,7 @@ public class TriviaBotServerData implements PlayerBoundEntity {
 
     public boolean despawnChecks() {
         ServerPlayer player = getBoundPlayer();
-        if (player == null || (player.isSpectator() && player.ls$isDead())) {
+        if (player == null || (player.isSpectator() && ((IPlayer) player).ls$isDead())) {
             despawnPlayerChecks++;
         }
         if (despawnPlayerChecks > 200) {
@@ -78,13 +80,13 @@ public class TriviaBotServerData implements PlayerBoundEntity {
             return true;
         }
         if (bot.tickCount % 10 == 0) {
-            if (currentSeason.getSeason() == Seasons.WILD_LIFE) {
+            if (LifeSeries.isSeason(Seasons.WILD_LIFE)) {
                 if (!TriviaWildcard.bots.containsValue(bot)) {
                     despawn();
                     return true;
                 }
             }
-            else if (currentSeason.getSeason() == Seasons.NICE_LIFE) {
+            else if (LifeSeries.isSeason(Seasons.NICE_LIFE)) {
                 if (!NiceLifeTriviaManager.bots.containsValue(bot)) {
                     despawn();
                     return true;
@@ -112,8 +114,8 @@ public class TriviaBotServerData implements PlayerBoundEntity {
     public void chunkLoading() {
         if (bot.level() instanceof ServerLevel level) {
             //? if <= 1.21.4 {
-            /*level.getChunkSource().addRegionTicket(TicketType.PORTAL, new ChunkPos(bot.blockPosition()), 2, bot.blockPosition());
-            *///?} else {
+            //level.getChunkSource().addRegionTicket(TicketType.PORTAL, new ChunkPos(bot.blockPosition()), 2, bot.blockPosition());
+            //?} else {
             level.getChunkSource().addTicketWithRadius(TicketType.PORTAL, LevelUtils.chunkPosFromBlockPos(bot.blockPosition()), 2);
             //?}
         }
@@ -125,11 +127,20 @@ public class TriviaBotServerData implements PlayerBoundEntity {
         }
         if (!bot.level().isClientSide()) {
             //? if <= 1.21 {
-            /*bot.kill();
-            *///?} else {
+            //bot.kill();
+            //?} else {
             bot.kill((ServerLevel) bot.level());
              //?}
         }
         bot.discard();
+    }
+
+    public void updateSkin(Player player) {
+        if (player == null) return;
+        String skinName = player.getScoreboardName().toLowerCase(Locale.ROOT);
+        if (SubInManager.isSubbingIn(player.getUUID())) {
+            skinName = OtherUtils.profileName(SubInManager.getSubstitutedPlayer(player.getUUID())).toLowerCase(Locale.ROOT);
+        }
+        bot.setSkinName(skinName);
     }
 }

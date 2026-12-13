@@ -1,18 +1,23 @@
 package net.mat0u5.lifeseries.registries;
 
-import net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry;
+import net.mat0u5.lifeseries.entity.angrysnowman.AngrySnowman;
 import net.mat0u5.lifeseries.entity.snail.Snail;
 import net.mat0u5.lifeseries.entity.triviabot.TriviaBot;
-import net.mat0u5.lifeseries.entity.angrysnowman.AngrySnowman;
-import net.minecraft.core.Registry;
+import net.mat0u5.matlib.events.common.CommonRegistryEvents;
+import net.mat0u5.matlib.registries.util.AttributeEntity;import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
-import net.minecraft.world.level.block.Blocks;
+import java.util.List;
 
 //? if >= 1.21.2 {
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
+//?}
+//? if <= 26.1 {
+//import net.minecraft.world.level.block.Blocks;
+//?} else {
+import net.minecraft.tags.BlockTags;
 //?}
 
 public class MobRegistry {
@@ -36,11 +41,9 @@ public class MobRegistry {
             EntityType.Builder.of(Snail::new, MobCategory.MONSTER)
                     .sized(0.5f, 0.6f)
                     .clientTrackingRange(512)
-                    //? if <= 1.20.3 {
-                    /*.build(Snail.ID.toString())
-                    *///?} else if <= 1.21 {
-                    /*.build()
-                    *///?} else {
+                    //? if <= 1.21 {
+                    //.build(Snail.ID.toString())
+                    //?} else {
                     .build(SNAIL_KEY)
                     //?}
     );
@@ -50,11 +53,9 @@ public class MobRegistry {
             EntityType.Builder.of(TriviaBot::new, MobCategory.AMBIENT)
                     .sized(0.65f, 1.8f)
                     .clientTrackingRange(512)
-                    //? if <= 1.20.3 {
-                    /*.build(TriviaBot.ID.toString())
-                    *///?} else if <= 1.21 {
-                    /*.build()
-                     *///?} else {
+                    //? if <= 1.21 {
+                    //.build(TriviaBot.ID.toString())
+                    //?} else {
                     .build(TRIVIA_KEY)
                      //?}
     );
@@ -62,25 +63,35 @@ public class MobRegistry {
             BuiltInRegistries.ENTITY_TYPE,
             AngrySnowman.ID,
             EntityType.Builder.of(AngrySnowman::new, MobCategory.MISC)
-                    .immuneTo(Blocks.POWDER_SNOW)
+                    //? if <= 26.1 {
+                    //.immuneTo(Blocks.POWDER_SNOW)
+                    //?} else {
+                    .immuneTo(BlockTags.POLAR_BEAR_IMMUNE_TO)
+                    //?}
+
                     .sized(0.7F, 1.9F)
+
                     //? if >= 1.20.5 {
                     .eyeHeight(1.7F)
                     //?}
                     .clientTrackingRange(8)
-                    //? if <= 1.20.3 {
-                    /*.build(TriviaBot.ID.toString())
-                     *///?} else if <= 1.21 {
-                    /*.build()
-                    *///?} else {
+                    //? if <= 1.21 {
+                    //.build(AngrySnowman.ID.toString())
+                    //?} else {
                     .build(SNOWMAN_KEY)
                      //?}
     );
 
     public static void registerMobs() {
-        FabricDefaultAttributeRegistry.register(SNAIL, Snail.createAttributes());
-        FabricDefaultAttributeRegistry.register(TRIVIA_BOT, TriviaBot.createAttributes());
-        FabricDefaultAttributeRegistry.register(ANGRY_SNOWMAN, AngrySnowman.createAttributes());
+        CommonRegistryEvents.MOB_ATTRIBUTE.register(MobRegistry::registerAttributes);
+    }
+
+    public static List<AttributeEntity> registerAttributes() {
+        return List.of(
+                new AttributeEntity(SNAIL, Snail.createAttributes().build()),
+                new AttributeEntity(TRIVIA_BOT, TriviaBot.createAttributes().build()),
+                new AttributeEntity(ANGRY_SNOWMAN, AngrySnowman.createAttributes().build())
+        );
     }
 }
 

@@ -1,26 +1,17 @@
 package net.mat0u5.lifeseries.seasons.season.thirdlife;
 
-import net.mat0u5.lifeseries.Main;
-import net.mat0u5.lifeseries.config.ConfigManager;
-import net.mat0u5.lifeseries.utils.other.TextUtils;
+import net.mat0u5.lifeseries.config.SeasonConfig;
+import net.mat0u5.lifeseries.seasons.season.Seasons;
 
 import java.util.ArrayList;
 import java.util.List;
 
-public class ThirdLifeConfig extends ConfigManager {
+public class ThirdLifeConfig extends SeasonConfig {
     public static final List<String> BLACKLISTED_ITEMS = List.of(
         //? if >= 1.21
         "mace",
         "end_crystal",
-        "leather_helmet",
-        "chainmail_helmet",
-        "golden_helmet",
-        "iron_helmet",
-        "diamond_helmet",
-        "netherite_helmet",
-        "turtle_helmet",
-        //? if >= 1.21.9
-        "copper_helmet",
+        "#minecraft:head_armor",
         "elytra"
     );
 
@@ -32,8 +23,8 @@ public class ThirdLifeConfig extends ConfigManager {
             "fire_aspect",
             "knockback",
             //? if <= 1.20.3 {
-            /*"sweeping",
-            *///?} else {
+            //"sweeping",
+            //?} else {
             "sweeping_edge",
             //?}
 
@@ -59,17 +50,18 @@ public class ThirdLifeConfig extends ConfigManager {
     );
 
     public ThirdLifeConfig() {
-        super("./config/"+ Main.MOD_ID,"thirdlife.properties");
-    }
-    public ThirdLifeConfig(String folderPath, String filePath) {
-        super(folderPath, filePath);
+        super(Seasons.THIRD_LIFE);
+        setDefaultValues();
     }
 
-    @Override
-    public void instantiateProperties() {
-        BLACKLIST_ITEMS.defaultValue = TextUtils.formatString("[{}]", BLACKLISTED_ITEMS);
-        BLACKLIST_BLOCKS.defaultValue = TextUtils.formatString("[{}]", BLACKLISTED_BLOCKS);
-        BLACKLIST_CLAMPED_ENCHANTS_LEVEL_1.defaultValue = TextUtils.formatString("[{}]", CLAMPED_ENCHANTMENTS);
-        super.instantiateProperties();
+    public ThirdLifeConfig(String folderPath, String filePath) {
+        super(folderPath, filePath);
+        setDefaultValues();
+    }
+
+    private void setDefaultValues() {
+        BLACKLIST_ITEMS.defaultValue(BLACKLISTED_ITEMS);
+        BLACKLIST_BLOCKS.defaultValue(BLACKLISTED_BLOCKS);
+        BLACKLIST_CLAMPED_ENCHANTS_LEVEL_1.defaultValue(CLAMPED_ENCHANTMENTS);
     }
 }

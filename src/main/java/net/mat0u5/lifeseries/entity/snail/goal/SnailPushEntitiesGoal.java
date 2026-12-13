@@ -4,6 +4,7 @@ import net.mat0u5.lifeseries.entity.snail.Snail;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.item.PrimedTnt;
+import net.minecraft.world.entity.vehicle.minecart.MinecartTNT;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.NotNull;
@@ -11,19 +12,10 @@ import org.jetbrains.annotations.NotNull;
 import java.util.ArrayList;
 import java.util.List;
 
-//? if <= 1.21.4 {
-/*import net.minecraft.world.entity.projectile.ThrownPotion;
-*///?} else if <= 1.21.9 {
-/*import net.minecraft.world.entity.projectile.AbstractThrownPotion;
-*///?} else {
+//? if <= 1.21.4
+//import net.minecraft.world.entity.projectile.ThrownPotion;
+//? if >= 1.21.5
 import net.minecraft.world.entity.projectile.throwableitemprojectile.AbstractThrownPotion;
-//?}
-
-//? if <= 1.21.9 {
-/*import net.minecraft.world.entity.vehicle.MinecartTNT;
-*///?} else {
-import net.minecraft.world.entity.vehicle.minecart.MinecartTNT;
-//?}
 
 @SuppressWarnings("resource")
 public final class SnailPushEntitiesGoal extends Goal {
@@ -53,10 +45,9 @@ public final class SnailPushEntitiesGoal extends Goal {
         pushAway.addAll(level.getEntitiesOfClass(PrimedTnt.class, mob.getBoundingBox().inflate(8.0), entity -> mob.distanceToSqr(entity) < 64.0));
         pushAway.addAll(level.getEntitiesOfClass(MinecartTNT.class, mob.getBoundingBox().inflate(8.0), entity -> mob.distanceToSqr(entity) < 64.0));
         //? if <= 1.21.4 {
-        /*pushAway.addAll(level.getEntitiesOfClass(ThrownPotion.class, mob.getBoundingBox().inflate(8.0), entity -> mob.distanceToSqr(entity) < 64.0));
-        *///?} else {
+        //pushAway.addAll(level.getEntitiesOfClass(ThrownPotion.class, mob.getBoundingBox().inflate(8.0), entity -> mob.distanceToSqr(entity) < 64.0));
+        //?} else {
         pushAway.addAll(level.getEntitiesOfClass(AbstractThrownPotion.class, mob.getBoundingBox().inflate(8.0), entity -> mob.distanceToSqr(entity) < 64.0));
-
         //?}
 
         return !pushAway.isEmpty();

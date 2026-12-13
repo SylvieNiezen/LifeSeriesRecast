@@ -1,29 +1,40 @@
 package net.mat0u5.lifeseries.seasons.secretsociety;
 
+import net.mat0u5.lifeseries.LifeSeries;
+import net.mat0u5.lifeseries.config.modifiable.ModifiableSound;
+import net.mat0u5.lifeseries.config.modifiable.ModifiableText;
+import net.mat0u5.lifeseries.seasons.boogeyman.advanceddeaths.AdvancedDeathsManager;
 import net.mat0u5.lifeseries.seasons.session.SessionAction;
 import net.mat0u5.lifeseries.seasons.session.SessionTranscript;
-import net.mat0u5.lifeseries.utils.other.*;
+import net.mat0u5.lifeseries.utils.interfaces.IPlayer;
+import net.mat0u5.lifeseries.utils.other.TaskScheduler;
 import net.mat0u5.lifeseries.utils.player.PlayerUtils;
 import net.mat0u5.lifeseries.utils.world.DatapackIntegration;
+import net.mat0u5.matlib.config.entry.ConfigRef;
+import net.mat0u5.matlib.utils.other.TextUtils;
+import net.mat0u5.matlib.utils.other.Time;
+import net.mat0u5.matlib.utils.player.PlayerListReference;
+import net.mat0u5.matlib.utils.player.PlayerReference;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvent;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
 
-import static net.mat0u5.lifeseries.Main.*;
+import static net.mat0u5.lifeseries.LifeSeries.*;
+import static net.mat0u5.matlib.MatLib.server;
 
 public class SecretSociety {
-    public boolean SOCIETY_ENABLED = false;
-    public double START_TIME = 5.0;
-    public int MEMBER_COUNT = 3;
+    public final ConfigRef<Boolean> SOCIETY_ENABLED = ConfigRef.of(() -> LifeSeries.seasonConfig.SECRET_SOCIETY);
+    public final ConfigRef<Double> START_TIME = ConfigRef.of(() -> LifeSeries.seasonConfig.SECRET_SOCIETY_START_TIME);
+    public final ConfigRef<Integer> MEMBER_COUNT = ConfigRef.of(() -> LifeSeries.seasonConfig.SECRET_SOCIETY_MEMBER_AMOUNT);
     public List<String> FORCE_MEMBERS = new ArrayList<>();
     public List<String> IGNORE_MEMBERS = new ArrayList<>();
     public List<String> POSSIBLE_WORDS = new ArrayList<>(List.of("Hammer","Magnet","Throne","Gravity","Puzzle","Spiral","Pivot","Flare"));
-    public int KILL_COUNT = 2;
-    public int PUNISHMENT_LIVES = -2;
-    public boolean SOUND_ONLY_MEMBERS = false;
+    public final ConfigRef<Integer> KILL_COUNT = ConfigRef.of(() -> LifeSeries.seasonConfig.SECRET_SOCIETY_KILLS_REQUIRED);
+    public final ConfigRef<Integer> PUNISHMENT_LIVES = ConfigRef.of(() -> LifeSeries.seasonConfig.SECRET_SOCIETY_PUNISHMENT_LIVES);
+    public final ConfigRef<Boolean> SOUND_ONLY_MEMBERS = ConfigRef.of(() -> LifeSeries.seasonConfig.SECRET_SOCIETY_SOUND_ONLY_MEMBERS);
+    public final ConfigRef<Boolean> ADVANCED_DEATHS = ConfigRef.of(() -> LifeSeries.seasonConfig.SECRET_SOCIETY_ADVANCED_DEATHS);
 
     public static final Time INITIATE_MESSAGE_DELAYS = Time.seconds(15);
     public List<SocietyMember> members = new ArrayList<>();
@@ -34,44 +45,38 @@ public class SecretSociety {
     public Random rnd = new Random();
 
     public void onReload() {
-        SOCIETY_ENABLED = seasonConfig.SECRET_SOCIETY.get(seasonConfig);
-        if (!SOCIETY_ENABLED) {
+        if (!SOCIETY_ENABLED.get()) {
             onDisabledSociety();
         }
 
-        MEMBER_COUNT = seasonConfig.SECRET_SOCIETY_MEMBER_AMOUNT.get(seasonConfig);
-        START_TIME = seasonConfig.SECRET_SOCIETY_START_TIME.get(seasonConfig);
-        KILL_COUNT = seasonConfig.SECRET_SOCIETY_KILLS_REQUIRED.get(seasonConfig);
-        PUNISHMENT_LIVES = seasonConfig.SECRET_SOCIETY_PUNISHMENT_LIVES.get(seasonConfig);
-        SOUND_ONLY_MEMBERS = seasonConfig.SECRET_SOCIETY_SOUND_ONLY_MEMBERS.get(seasonConfig);
 
         FORCE_MEMBERS.clear();
         IGNORE_MEMBERS.clear();
         POSSIBLE_WORDS.clear();
-        for (String name : seasonConfig.SECRET_SOCIETY_FORCE.get(seasonConfig).replaceAll("\\[","").replaceAll("]","").replaceAll(" ","").trim().split(",")) {
+        for (String name : seasonConfig.SECRET_SOCIETY_FORCE.get().replaceAll("\\[","").replaceAll("]","").replaceAll(" ","").trim().split(",")) {
             if (!name.isEmpty()) FORCE_MEMBERS.add(name.toLowerCase(Locale.ROOT));
         }
-        for (String name : seasonConfig.SECRET_SOCIETY_IGNORE.get(seasonConfig).replaceAll("\\[","").replaceAll("]","").replaceAll(" ","").trim().split(",")) {
+        for (String name : seasonConfig.SECRET_SOCIETY_IGNORE.get().replaceAll("\\[","").replaceAll("]","").replaceAll(" ","").trim().split(",")) {
             if (!name.isEmpty()) IGNORE_MEMBERS.add(name.toLowerCase(Locale.ROOT));
         }
-        for (String name : seasonConfig.SECRET_SOCIETY_WORDS.get(seasonConfig).replaceAll("\\[","").replaceAll("]","").replaceAll(" ","").trim().split(",")) {
+        for (String name : seasonConfig.SECRET_SOCIETY_WORDS.get().replaceAll("\\[","").replaceAll("]","").replaceAll(" ","").trim().split(",")) {
             if (!name.isEmpty()) POSSIBLE_WORDS.add(name);
         }
     }
 
     public void addSessionActions() {
-        if (!SOCIETY_ENABLED) return;
-        currentSession.addSessionAction(new SessionAction(Time.minutes(START_TIME), "Begin Secret Society") {
+        if (!SOCIETY_ENABLED.get()) return;
+        currentSession.addSessionAction(new SessionAction(Time.minutes(START_TIME.get()), ModifiableText.SESSION_ACTION_SOCIETY.getString()) {
             @Override
             public void trigger() {
-                if (!SOCIETY_ENABLED) return;
+                if (!SOCIETY_ENABLED.get()) return;
                 startSociety(null);
             }
         });
     }
 
     public void startSociety(String word) {
-        if (!SOCIETY_ENABLED) return;
+        if (!SOCIETY_ENABLED.get()) return;
         if (server == null) return;
         if (word == null && !POSSIBLE_WORDS.isEmpty()) {
             word = POSSIBLE_WORDS.get(rnd.nextInt(POSSIBLE_WORDS.size()));
@@ -85,7 +90,7 @@ public class SecretSociety {
         SessionTranscript.societyStarted();
         timer = Time.zero();
         resetMembers();
-        chooseMembers(PlayerUtils.getAllFunctioningPlayers());
+        chooseMembers(livesManager.getAlivePlayers());
     }
 
     public void forceEndSociety() {
@@ -110,7 +115,7 @@ public class SecretSociety {
     }
 
     public void chooseMembers(List<ServerPlayer> allowedPlayers) {
-        if (!SOCIETY_ENABLED) return;
+        if (!SOCIETY_ENABLED.get()) return;
         Collections.shuffle(allowedPlayers);
         List<ServerPlayer> memberPlayers = getRandomMembers(allowedPlayers);
         List<ServerPlayer> nonMemberPlayers = new ArrayList<>();
@@ -123,34 +128,40 @@ public class SecretSociety {
         memberPlayers.forEach(this::addMember);
         SessionTranscript.societyMembersChosen(memberPlayers);
 
-        if (!SOUND_ONLY_MEMBERS) {
-            PlayerUtils.playSoundToPlayers(nonMemberPlayers, SoundEvent.createVariableRangeEvent(IdentifierHelper.vanilla("secretlife_task")));
-        }
-        PlayerUtils.playSoundToPlayers(memberPlayers, SoundEvent.createVariableRangeEvent(IdentifierHelper.vanilla("secretlife_task")));
-        PlayerUtils.sendTitleToPlayers(memberPlayers, Component.nullToEmpty("§cThe Society calls"), 0, 30, 0);
+        PlayerListReference ref = PlayerListReference.of(memberPlayers);
+        PlayerListReference nonMemberRef = PlayerListReference.of(nonMemberPlayers);
 
-        TaskScheduler.scheduleTask(15, () -> {
-            PlayerUtils.sendTitleToPlayers(memberPlayers, Component.nullToEmpty("§cThe Society calls."), 0, 30, 0);
+        PlayerUtils.broadcastMessage(memberPlayers, ModifiableText.SOCIETY_DONT_READ.get());
+
+        TaskScheduler.scheduleTask(50, () -> {
+            if (!SOUND_ONLY_MEMBERS.get()) {
+                ModifiableSound.PASTLIFE_SOCIETY.play(nonMemberRef.get());
+            }
+            ModifiableSound.PASTLIFE_SOCIETY.play(ref.get());
+            PlayerUtils.sendTitleToPlayers(ref.get(), ModifiableText.SOCIETY_CALLS_PT1.get(), 0, 30, 0);
         });
-        TaskScheduler.scheduleTask(30, () -> {
-            PlayerUtils.sendTitleToPlayers(memberPlayers, Component.nullToEmpty("§cThe Society calls.."), 0, 30, 0);
+
+        TaskScheduler.scheduleTask(65, () -> {
+            PlayerUtils.sendTitleToPlayers(ref.get(), ModifiableText.SOCIETY_CALLS_PT2.get(), 0, 30, 0);
         });
-        TaskScheduler.scheduleTask(45, () -> {
-            PlayerUtils.sendTitleToPlayers(memberPlayers, Component.nullToEmpty("§cThe Society calls..."), 0, 45, 30);
+        TaskScheduler.scheduleTask(85, () -> {
+            PlayerUtils.sendTitleToPlayers(ref.get(), ModifiableText.SOCIETY_CALLS_PT3.get(), 0, 30, 0);
         });
-        TaskScheduler.scheduleTask(115, () -> {
-            PlayerUtils.sendTitleWithSubtitleToPlayers(memberPlayers, Component.empty(), Component.nullToEmpty("§cTake yourself somewhere quiet"), 20, 60, 20);
+        TaskScheduler.scheduleTask(105, () -> {
+            PlayerUtils.sendTitleToPlayers(ref.get(), ModifiableText.SOCIETY_CALLS_PT4.get(), 0, 45, 30);
+        });
+        TaskScheduler.scheduleTask(191, () -> {
+            PlayerUtils.sendTitleWithSubtitleToPlayers(ref.get(), ModifiableText.SOCIETY_CALLS_PT5_TITLE.get(), ModifiableText.SOCIETY_CALLS_PT5_SUBTITLE.get(), 20, 60, 20);
         });
     }
 
     public List<ServerPlayer> getRandomMembers(List<ServerPlayer> allowedPlayers) {
         List<ServerPlayer> memberPlayers = new ArrayList<>();
-        int remainingMembers = MEMBER_COUNT;
+        int remainingMembers = MEMBER_COUNT.get();
         for (ServerPlayer player : allowedPlayers) {
             if (IGNORE_MEMBERS.contains(player.getScoreboardName().toLowerCase(Locale.ROOT))) continue;
             if (FORCE_MEMBERS.contains(player.getScoreboardName().toLowerCase(Locale.ROOT))) {
-                memberPlayers.add(player);
-                remainingMembers--;
+                remainingMembers -= addMember(memberPlayers, player);
             }
         }
 
@@ -159,30 +170,34 @@ public class SecretSociety {
             if (IGNORE_MEMBERS.contains(player.getScoreboardName().toLowerCase(Locale.ROOT))) continue;
             if (FORCE_MEMBERS.contains(player.getScoreboardName().toLowerCase(Locale.ROOT))) continue;
             if (memberPlayers.contains(player)) continue;
-            memberPlayers.add(player);
-            remainingMembers--;
+            remainingMembers -= addMember(memberPlayers, player);
         }
         return memberPlayers;
     }
 
+    public int addMember(List<ServerPlayer> memberPlayers, ServerPlayer player) {
+        memberPlayers.add(player);
+        return 1;
+    }
+
     public void tick() {
-        if (!SOCIETY_ENABLED) return;
+        if (!SOCIETY_ENABLED.get()) return;
         if (!societyStarted) return;
         if (societyEnded) return;
         timer.tick();
-        if (timer.isSmaller(Time.ticks(250))) return;
+        if (timer.isSmallerThan(Time.ticks(250))) return;
         if (timer.isMultipleOf(INITIATE_MESSAGE_DELAYS)) {
             for (SocietyMember member : members) {
                 if (member.initiated) continue;
                 ServerPlayer player = member.getPlayer();
                 if (player == null) continue;
-                player.sendSystemMessage(Component.nullToEmpty("§7When you are alone, type \"/initiate\""));
+                ((IPlayer) player).ls$message(ModifiableText.SOCIETY_INITIATE_REMINDER.get());
             }
         }
     }
 
     public void initiateMember(ServerPlayer player) {
-        if (!SOCIETY_ENABLED) return;
+        if (!SOCIETY_ENABLED.get()) return;
         SocietyMember member = getMember(player);
         if (member == null) return;
         if (member.initiated) return;
@@ -192,62 +207,78 @@ public class SecretSociety {
     }
 
     public void afterInitiate(ServerPlayer player) {
-        PlayerUtils.playSoundToPlayer(player, SoundEvent.createVariableRangeEvent(IdentifierHelper.parse("secretlife_task")), 1, 1);
+        ModifiableSound.PASTLIFE_SOCIETY.play(player);
 
         int currentTime = 20;
+        PlayerReference ref = PlayerReference.of(player);
         TaskScheduler.scheduleTask(currentTime, () -> {
-            player.displayClientMessage(Component.nullToEmpty("§7You have been chosen to be part of the §csecret society§7."), false);
+            ServerPlayer playerNew = ref.get();
+            if (playerNew != null) ((IPlayer) playerNew).ls$message(ModifiableText.SOCIETY_INITIATED_PT1.get());
         });
         currentTime += 50;
 
         int otherMembers = members.size()-1;
         if (otherMembers >= 1) {
             TaskScheduler.scheduleTask(currentTime, () -> {
-                player.displayClientMessage(TextUtils.formatLoosely("§7There {} §c{}§7 other {}. Find them.", TextUtils.pluralize("is", "are", otherMembers), otherMembers, TextUtils.pluralize("member", otherMembers)), false);
+                ServerPlayer playerNew = ref.get();
+                if (playerNew != null) {
+                    ((IPlayer) playerNew).ls$message(ModifiableText.SOCIETY_INITIATED_GROUP_PT1.get(TextUtils.pluralize("is", "are", otherMembers), otherMembers, TextUtils.pluralize("member", otherMembers)), false);
+                }
             });
             currentTime += 80;
             TaskScheduler.scheduleTask(currentTime, () -> {
-                player.displayClientMessage(TextUtils.formatLoosely("§7Together, secretly kill §c{}§7 other {} by §cnon-pvp§7 means.", KILL_COUNT, TextUtils.pluralize("player", KILL_COUNT)), false);
+                ServerPlayer playerNew = ref.get();
+                if (playerNew != null) {
+                    ((IPlayer) playerNew).ls$message(ModifiableText.SOCIETY_INITIATED_GROUP_PT2.get(KILL_COUNT.get(), TextUtils.pluralize("player", KILL_COUNT.get())));
+                }
             });
             currentTime += 100;
             TaskScheduler.scheduleTask(currentTime, () -> {
-                player.displayClientMessage(Component.nullToEmpty("§7Find the other members with the secret word:"), false);
+                ServerPlayer playerNew = ref.get();
+                if (playerNew != null) ((IPlayer) playerNew).ls$message(ModifiableText.SOCIETY_INITIATED_GROUP_PT3.get());
             });
             currentTime += 80;
             TaskScheduler.scheduleTask(currentTime, () -> {
-                player.displayClientMessage(Component.nullToEmpty("§d\""+secretWord+"\""), false);
+                ServerPlayer playerNew = ref.get();
+                if (playerNew != null) ((IPlayer) playerNew).ls$message(ModifiableText.SOCIETY_INITIATED_GROUP_PT4.get(secretWord));
             });
         }
         else {
             TaskScheduler.scheduleTask(currentTime, () -> {
-                player.displayClientMessage(Component.nullToEmpty("§7You are alone."), false);
+                ServerPlayer playerNew = ref.get();
+                if (playerNew != null) ((IPlayer) playerNew).ls$message(ModifiableText.SOCIETY_INITIATED_ALONE_PT1.get());
             });
             currentTime += 80;
             TaskScheduler.scheduleTask(currentTime, () -> {
-                player.displayClientMessage(TextUtils.formatLoosely("§7Secretly kill §c{}§7 other {} by §cnon-pvp§7 means.", KILL_COUNT, TextUtils.pluralize("player", KILL_COUNT)), false);
+                ServerPlayer playerNew = ref.get();
+                if (playerNew != null) ((IPlayer) playerNew).ls$message(ModifiableText.SOCIETY_INITIATED_ALONE_PT2.get(KILL_COUNT.get(), TextUtils.pluralize("player", KILL_COUNT.get())));
             });
         }
 
         currentTime += 80;
         TaskScheduler.scheduleTask(currentTime, () -> {
-            player.displayClientMessage(Component.nullToEmpty("§7Type \"/society success\" when you complete your goal."), false);
+            ServerPlayer playerNew = ref.get();
+            if (playerNew != null) ((IPlayer) playerNew).ls$message(ModifiableText.SOCIETY_INITIATED_PT2.get());
         });
         currentTime += 80;
         TaskScheduler.scheduleTask(currentTime, () -> {
-            player.displayClientMessage(Component.nullToEmpty("§7Don't tell anyone else about the society."), false);
+            ServerPlayer playerNew = ref.get();
+            if (playerNew != null) ((IPlayer) playerNew).ls$message(ModifiableText.SOCIETY_INITIATED_PT3.get());
         });
         currentTime += 70;
         TaskScheduler.scheduleTask(currentTime, () -> {
-            player.displayClientMessage(Component.nullToEmpty("§7If you fail..."), false);
+            ServerPlayer playerNew = ref.get();
+            if (playerNew != null) ((IPlayer) playerNew).ls$message(ModifiableText.SOCIETY_INITIATED_PT4.get());
         });
         currentTime += 70;
         TaskScheduler.scheduleTask(currentTime, () -> {
-            player.displayClientMessage(getPunishmentText(), false);
+            ServerPlayer playerNew = ref.get();
+            if (playerNew != null) ((IPlayer) playerNew).ls$message(getPunishmentText());
         });
     }
 
     public Component getPunishmentText() {
-        return TextUtils.formatLoosely("§7Type \"/society fail\", and you all lose §c{} {}§7.", Math.abs(PUNISHMENT_LIVES), TextUtils.pluralize("life", "lives", PUNISHMENT_LIVES));
+        return ModifiableText.SOCIETY_INITIATED_PUNISHMENT.get( Math.abs(PUNISHMENT_LIVES.get()), TextUtils.pluralize("life", "lives", PUNISHMENT_LIVES.get()));
     }
 
     public void removeMember(ServerPlayer player) {
@@ -256,35 +287,35 @@ public class SecretSociety {
     }
 
     public void addMember(ServerPlayer player) {
-        if (!SOCIETY_ENABLED) return;
+        if (!SOCIETY_ENABLED.get()) return;
         members.add(new SocietyMember(player));
         player.addTag("society_member");
         DatapackIntegration.EVENT_SOCIETY_MEMBER_ADDED.trigger(new DatapackIntegration.Events.MacroEntry("Player", player.getScoreboardName()));
     }
 
     public void addMemberManually(ServerPlayer player) {
-        if (!SOCIETY_ENABLED) return;
-        player.sendSystemMessage(Component.nullToEmpty("§c [NOTICE] You are now a Secret Society member!"));
-        sendMessageToMembers(Component.nullToEmpty("A player has been added to the Secret Society."));
+        if (!SOCIETY_ENABLED.get()) return;
+        ((IPlayer) player).ls$message(ModifiableText.SOCIETY_NOTICE_ADDED.get());
+        sendMessageToMembers(ModifiableText.SOCIETY_OTHER_MEMBER_ADDED.get());
         addMember(player);
     }
 
     public void removeMemberManually(ServerPlayer player) {
-        if (!SOCIETY_ENABLED) return;
-        player.sendSystemMessage(Component.nullToEmpty("§c [NOTICE] You are no longer a Secret Society member!"));
+        if (!SOCIETY_ENABLED.get()) return;
+        ((IPlayer) player).ls$message(ModifiableText.SOCIETY_NOTICE_REMOVED.get());
         removeMember(player);
-        sendMessageToMembers(Component.nullToEmpty("A player has been removed from the Secret Society."));
+        sendMessageToMembers(ModifiableText.SOCIETY_OTHER_MEMBER_REMOVED.get());
     }
 
     public void sendMessageToMembers(Component message) {
         for (ServerPlayer player : getMembers()) {
-            player.sendSystemMessage(message);
+            ((IPlayer) player).ls$message(message);
         }
     }
 
     public void resetMembers() {
         for (ServerPlayer player : getMembers()) {
-            player.sendSystemMessage(Component.nullToEmpty("§c [NOTICE] You are no longer a Secret Society member!"));
+            ((IPlayer) player).ls$message(ModifiableText.SOCIETY_NOTICE_REMOVED.get());
             player.removeTag("society_member");
         }
         members.clear();
@@ -305,11 +336,10 @@ public class SecretSociety {
     }
     
     public void sessionEnd() {
-        if (!SOCIETY_ENABLED) return;
+        if (!SOCIETY_ENABLED.get()) return;
         if (societyStarted && !societyEnded) {
             TaskScheduler.scheduleTask(Time.seconds(2), () -> {
-                PlayerUtils.broadcastMessageToAdmins(Component.nullToEmpty("§c The Secret Society has not been ended by any Member!"));
-                PlayerUtils.broadcastMessageToAdmins(Component.nullToEmpty("§c Run \"/society members list\" to see the Members."));
+                PlayerUtils.broadcastMessageToAdmins(ModifiableText.SOCIETY_NOT_ENDED.get());
             });
         }
     }
@@ -318,55 +348,73 @@ public class SecretSociety {
         societyStarted = false;
         societyEnded = true;
         SessionTranscript.societyEnded();
-        if (SOUND_ONLY_MEMBERS) {
-            PlayerUtils.playSoundToPlayers(getMembers(), SoundEvent.createVariableRangeEvent(IdentifierHelper.vanilla("secretlife_task")));
+        if (SOUND_ONLY_MEMBERS.get()) {
+            ModifiableSound.PASTLIFE_SOCIETY_END_MEMBER.play(getMembers());
         }
         else {
-            PlayerUtils.playSoundToPlayers(PlayerUtils.getAllPlayers(), SoundEvent.createVariableRangeEvent(IdentifierHelper.vanilla("secretlife_task")));
+            List<ServerPlayer> memberPlayers = getMembers();
+            List<ServerPlayer> nonMemberPlayers = new ArrayList<>();
+
+            for (ServerPlayer player : PlayerUtils.getAllPlayers()) {
+                if (memberPlayers.contains(player)) continue;
+                nonMemberPlayers.add(player);
+            }
+
+            ModifiableSound.PASTLIFE_SOCIETY_END_MEMBER.play(memberPlayers);
+            ModifiableSound.PASTLIFE_SOCIETY.play(nonMemberPlayers);
         }
     }
 
     public void endSuccess() {
         endSociety();
         List<ServerPlayer> memberPlayers = getMembers();
-        PlayerUtils.sendTitleWithSubtitleToPlayers(memberPlayers, Component.empty(), Component.nullToEmpty("§aThe Society is pleased"), 20, 30, 20);
+        PlayerUtils.sendTitleWithSubtitleToPlayers(memberPlayers, ModifiableText.SOCIETY_END_SUCCESS_PT1_TITLE.get(), ModifiableText.SOCIETY_END_SUCCESS_PT1_SUBTITLE.get(), 20, 30, 20);
+        PlayerListReference ref = PlayerListReference.of(memberPlayers);
         TaskScheduler.scheduleTask(75, () -> {
-            PlayerUtils.sendTitleWithSubtitleToPlayers(memberPlayers, Component.empty(), Component.nullToEmpty("§aYou will not be punished"), 20, 30, 20);
-            for (ServerPlayer member : memberPlayers) {
+            PlayerUtils.sendTitleWithSubtitleToPlayers(ref.get(), ModifiableText.SOCIETY_END_SUCCESS_PT2_TITLE.get(), ModifiableText.SOCIETY_END_SUCCESS_PT2_SUBTITLE.get(), 20, 30, 20);
+            for (ServerPlayer member : ref.get()) {
                 DatapackIntegration.EVENT_SOCIETY_SUCCESS_REWARD.trigger(new DatapackIntegration.Events.MacroEntry("Player", member.getScoreboardName()));
             }
         });
-        TaskScheduler.scheduleTask(150, () -> {
-            PlayerUtils.sendTitleWithSubtitleToPlayers(memberPlayers, Component.empty(), Component.nullToEmpty("§cYou are still sworn to secrecy"), 20, 30, 20);
+        TaskScheduler.scheduleTask(135, () -> {
+            PlayerUtils.sendTitleWithSubtitleToPlayers(ref.get(), ModifiableText.SOCIETY_END_SUCCESS_PT3_TITLE.get(), ModifiableText.SOCIETY_END_SUCCESS_PT3_SUBTITLE.get(), 20, 30, 20);
         });
     }
 
     public void endFail() {
         endSociety();
         List<ServerPlayer> memberPlayers = getMembers();
-        PlayerUtils.sendTitleWithSubtitleToPlayers(memberPlayers, Component.empty(), Component.nullToEmpty("§cThe Society is displeased"), 20, 30, 20);
+        PlayerUtils.sendTitleWithSubtitleToPlayers(memberPlayers, ModifiableText.SOCIETY_END_FAIL_PT1_TITLE.get(), ModifiableText.SOCIETY_END_FAIL_PT1_SUBTITLE.get(), 20, 30, 20);
+        PlayerListReference ref = PlayerListReference.of(memberPlayers);
         TaskScheduler.scheduleTask(75, () -> {
-            PlayerUtils.sendTitleWithSubtitleToPlayers(memberPlayers, Component.empty(), Component.nullToEmpty("§cYou will be punished"), 20, 30, 20);
+            PlayerUtils.sendTitleWithSubtitleToPlayers(ref.get(), ModifiableText.SOCIETY_END_FAIL_PT2_TITLE.get(), ModifiableText.SOCIETY_END_FAIL_PT2_SUBTITLE.get(), 20, 30, 20);
         });
-        TaskScheduler.scheduleTask(110, () -> {
-            for (ServerPlayer member : memberPlayers) {
+        TaskScheduler.scheduleTask(ADVANCED_DEATHS.get() ? 165 : 95, () -> {
+            for (ServerPlayer member : ref.get()) {
                 punishPlayer(member);
             }
         });
-        TaskScheduler.scheduleTask(150, () -> {
-            PlayerUtils.sendTitleWithSubtitleToPlayers(memberPlayers, Component.empty(), Component.nullToEmpty("§cYou are still sworn to secrecy"), 20, 30, 20);
+        TaskScheduler.scheduleTask(135, () -> {
+            PlayerUtils.sendTitleWithSubtitleToPlayers(ref.get(), ModifiableText.SOCIETY_END_FAIL_PT3_TITLE.get(), ModifiableText.SOCIETY_END_FAIL_PT3_SUBTITLE.get(), 20, 30, 20);
         });
     }
 
     public void punishPlayer(ServerPlayer member) {
-        member.ls$hurt(member.damageSources().playerAttack(member), 0.001f);
         DatapackIntegration.EVENT_SOCIETY_FAIL_REWARD.trigger(new DatapackIntegration.Events.MacroEntry("Player", member.getScoreboardName()));
         if (DatapackIntegration.EVENT_SOCIETY_FAIL_REWARD.isCanceled()) return;
-        int punishmentLives = Math.abs(PUNISHMENT_LIVES);
-        Integer currentLives = member.ls$getLives();
+        int punishmentLives = Math.abs(PUNISHMENT_LIVES.get());
+        if (((IPlayer) member).ls$isDead()) return;
+        Integer currentLives = ((IPlayer) member).ls$getLives();
         if (currentLives != null) {
             punishmentLives = Math.min(Math.abs(currentLives-1), punishmentLives);
         }
-        member.ls$addLives(-punishmentLives);
+
+        if (ADVANCED_DEATHS.get() && currentLives != null) {
+            AdvancedDeathsManager.setPlayerLives(member, currentLives-punishmentLives);
+        }
+        else {
+            ((IPlayer) member).ls$hurt(member.damageSources().playerAttack(member), 0.001f);
+            ((IPlayer) member).ls$addLives(-punishmentLives);
+        }
     }
 }

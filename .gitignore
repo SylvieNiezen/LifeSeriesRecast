@@ -1,9 +1,12 @@
 # gradle
-
+.env
+.gradle
+.kotlin
 .gradle/
 build/
 out/
 classes/
+/output/
 
 # eclipse
 
@@ -12,6 +15,8 @@ classes/
 # idea
 
 .idea/
+!.idea/icon.png
+!.idea/icon.svg
 *.iml
 *.ipr
 *.iws

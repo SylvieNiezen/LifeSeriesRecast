@@ -1,7 +1,8 @@
 package net.mat0u5.lifeseries.mixin;
 
-import net.mat0u5.lifeseries.Main;
-import net.mat0u5.lifeseries.utils.world.ItemStackUtils;
+import dev.kikugie.fletching_table.annotation.MixinEnvironment;
+import net.mat0u5.lifeseries.LifeSeries;
+import net.mat0u5.matlib.utils.world.ItemStackUtils;
 import net.minecraft.world.Container;
 import net.minecraft.world.inventory.AnvilMenu;
 import net.minecraft.world.item.ItemStack;
@@ -12,8 +13,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-
-import static net.mat0u5.lifeseries.Main.blacklist;
+import static net.mat0u5.lifeseries.LifeSeries.blacklist;
 
 //? if < 1.20.5 {
 /*import net.minecraft.world.item.enchantment.EnchantmentHelper;
@@ -22,17 +22,17 @@ import java.util.Map;
 import net.minecraft.core.component.DataComponents;
 import it.unimi.dsi.fastutil.objects.Object2IntMap.Entry;
 import net.minecraft.core.Holder;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceKey;
 import java.util.Optional;
 //?}
 
 @Mixin(value = AnvilMenu.class, priority = 1)
+@MixinEnvironment(type = MixinEnvironment.Env.MAIN)
 public abstract class AnvilMenuMixin {
 
     @Inject(method = "createResult", at = @At("TAIL"))
     private void modifyAnvilResultName(CallbackInfo ci) {
-        if (!Main.isLogicalSide() || Main.modDisabled()) return;
+        if (LifeSeries.isClientOrDisabled()) return;
         if (blacklist == null) return;
         ItemCombinerMenuAccessor accessor = (ItemCombinerMenuAccessor) (Object) this;
         Container outputInventory = accessor.getOutput();

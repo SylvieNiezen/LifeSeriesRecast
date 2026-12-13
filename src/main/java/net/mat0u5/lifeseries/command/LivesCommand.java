@@ -3,36 +3,36 @@ package net.mat0u5.lifeseries.command;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
-import net.mat0u5.lifeseries.command.manager.Command;
-import net.mat0u5.lifeseries.seasons.other.LivesManager;
+import net.mat0u5.lifeseries.LifeSeries;
+import net.mat0u5.lifeseries.command.manager.CustomCommand;
+import net.mat0u5.lifeseries.config.modifiable.ModifiableText;
+import net.mat0u5.lifeseries.seasons.boogeyman.advanceddeaths.AdvancedDeathsManager;
 import net.mat0u5.lifeseries.seasons.season.Seasons;
 import net.mat0u5.lifeseries.seasons.season.doublelife.DoubleLife;
+import net.mat0u5.lifeseries.seasons.util.LivesManager;
+import net.mat0u5.lifeseries.utils.interfaces.IPlayer;
 import net.mat0u5.lifeseries.utils.other.OtherUtils;
-import net.mat0u5.lifeseries.utils.other.TextUtils;
-import net.mat0u5.lifeseries.utils.other.Time;
-import net.mat0u5.lifeseries.utils.player.PermissionManager;
 import net.mat0u5.lifeseries.utils.player.PlayerUtils;
-import net.mat0u5.lifeseries.utils.player.ScoreboardUtils;
-import net.minecraft.ChatFormatting;
+import net.mat0u5.matlib.utils.other.TextUtils;
+import net.mat0u5.matlib.utils.other.Time;
+import net.mat0u5.matlib.utils.player.PermissionManager;
+import net.mat0u5.matlib.utils.player.ScoreboardUtils;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.scores.Score;
+import net.minecraft.world.scores.PlayerScoreEntry;
 
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 
-import static net.mat0u5.lifeseries.Main.currentSeason;
-import static net.mat0u5.lifeseries.Main.livesManager;
+import static net.mat0u5.lifeseries.LifeSeries.currentSeason;
+import static net.mat0u5.lifeseries.LifeSeries.livesManager;
 
-//? if > 1.20.2
-import net.minecraft.world.scores.PlayerScoreEntry;
-
-public class LivesCommand extends Command {
+public class LivesCommand extends CustomCommand {
 
     public boolean isAllowedNormal() {
         return isAllowed() && isNormalLife();
@@ -43,12 +43,12 @@ public class LivesCommand extends Command {
     }
 
     public boolean isNormalLife() {
-        return currentSeason.getSeason() != Seasons.LIMITED_LIFE;
+        return !LifeSeries.isSeason(Seasons.LIMITED_LIFE);
     }
 
     @Override
     public boolean isAllowed() {
-        return currentSeason.getSeason() != Seasons.UNASSIGNED;
+        return !LifeSeries.isSeason(Seasons.UNASSIGNED);
     }
 
     @Override
@@ -79,12 +79,12 @@ public class LivesCommand extends Command {
                 .requires(PermissionManager::isAdmin)
                 .then(argument("player", EntityArgument.players())
                     .executes(context -> lifeManager(
-                        context.getSource(), EntityArgument.getPlayers(context, "player"), 1, false)
+                        context.getSource(), EntityArgument.getPlayers(context, "player"), 1, false, false)
                     )
                     .then(argument("amount", IntegerArgumentType.integer(1))
                         .requires(source -> isAllowedNormal())
                         .executes(context -> lifeManager(
-                            context.getSource(), EntityArgument.getPlayers(context, "player"), IntegerArgumentType.getInteger(context, "amount"), false)
+                            context.getSource(), EntityArgument.getPlayers(context, "player"), IntegerArgumentType.getInteger(context, "amount"), false, false)
                         )
                     )
                     .then(argument("time", StringArgumentType.greedyString())
@@ -92,7 +92,7 @@ public class LivesCommand extends Command {
                         .suggests((context, builder) -> SharedSuggestionProvider.suggest(List.of("30m", "1h"), builder))
                         .executes(context -> lifeManager(
                             context.getSource(), EntityArgument.getPlayers(context, "player"),
-                            StringArgumentType.getString(context, "time"), false, false)
+                            StringArgumentType.getString(context, "time"), false, false, false)
                         )
                     )
                 )
@@ -101,12 +101,17 @@ public class LivesCommand extends Command {
                 .requires(PermissionManager::isAdmin)
                 .then(argument("player", EntityArgument.players())
                     .executes(context -> lifeManager(
-                        context.getSource(), EntityArgument.getPlayers(context, "player"), -1, false)
+                        context.getSource(), EntityArgument.getPlayers(context, "player"), -1, false, false)
                     )
                     .then(argument("amount", IntegerArgumentType.integer(1))
                         .requires(source -> isAllowedNormal())
                         .executes(context -> lifeManager(
-                            context.getSource(), EntityArgument.getPlayers(context, "player"), -IntegerArgumentType.getInteger(context, "amount"), false)
+                            context.getSource(), EntityArgument.getPlayers(context, "player"), -IntegerArgumentType.getInteger(context, "amount"), false, false)
+                        )
+                        .then(literal("advancedDeath")
+                                .executes(context -> lifeManager(
+                                        context.getSource(), EntityArgument.getPlayers(context, "player"), -IntegerArgumentType.getInteger(context, "amount"), false, true)
+                                )
                         )
                     )
                     .then(argument("time", StringArgumentType.greedyString())
@@ -114,7 +119,13 @@ public class LivesCommand extends Command {
                         .suggests((context, builder) -> SharedSuggestionProvider.suggest(List.of("30m", "1h"), builder))
                         .executes(context -> lifeManager(
                             context.getSource(), EntityArgument.getPlayers(context, "player"),
-                            StringArgumentType.getString(context, "time"), false, true)
+                            StringArgumentType.getString(context, "time"), false, true, false)
+                        )
+                        .then(literal("advancedDeath")
+                                .executes(context -> lifeManager(
+                                        context.getSource(), EntityArgument.getPlayers(context, "player"),
+                                        StringArgumentType.getString(context, "time"), false, true, true)
+                                )
                         )
                     )
                 )
@@ -125,7 +136,7 @@ public class LivesCommand extends Command {
                     .then(argument("amount", IntegerArgumentType.integer(0))
                         .requires(source -> isAllowedNormal())
                         .executes(context -> lifeManager(
-                            context.getSource(), EntityArgument.getPlayers(context, "player"), IntegerArgumentType.getInteger(context, "amount"), true)
+                            context.getSource(), EntityArgument.getPlayers(context, "player"), IntegerArgumentType.getInteger(context, "amount"), true, false)
                         )
                     )
                     .then(argument("time", StringArgumentType.greedyString())
@@ -133,7 +144,7 @@ public class LivesCommand extends Command {
                         .suggests((context, builder) -> SharedSuggestionProvider.suggest(List.of("8h", "16h", "24h"), builder))
                         .executes(context -> lifeManager(
                             context.getSource(), EntityArgument.getPlayers(context, "player"),
-                            StringArgumentType.getString(context, "time"), true, false)
+                            StringArgumentType.getString(context, "time"), true, false, false)
                         )
                     )
                 )
@@ -181,28 +192,20 @@ public class LivesCommand extends Command {
 
     public int showLives(CommandSourceStack source) {
         if (checkBanned(source)) return -1;
-        boolean normalLife = isNormalLife();
-
         ServerPlayer self = source.getPlayer();
 
         if (self == null) return -1;
-        if (!self.ls$hasAssignedLives()) {
-            String timeOrLives = normalLife ? "lives" : "time";
-            OtherUtils.sendCommandFeedbackQuiet(source, TextUtils.format("You have not been assigned any {} yet", timeOrLives));
+        if (!((IPlayer) self).ls$hasAssignedLives()) {
+            sendCommandFeedbackQuiet(source, ModifiableText.LIVES_UNASSIGNED.get());
             return 1;
         }
 
-        Integer playerLives = self.ls$getLives();
-        
-        if (normalLife) {
-            OtherUtils.sendCommandFeedbackQuiet(source, TextUtils.format("You have {} {}", livesManager.getFormattedLives(playerLives), TextUtils.pluralize("life", "lives", playerLives)));
-        }
-        else {
-            OtherUtils.sendCommandFeedbackQuiet(source, TextUtils.format("You have {} left", livesManager.getFormattedLives(playerLives)));
-        }
+        Integer playerLives = ((IPlayer) self).ls$getLives();
+
+        sendCommandFeedbackQuiet(source, ModifiableText.LIVES_GET_SELF.get(livesManager.getFormattedLives(self), TextUtils.pluralize("life", "lives", playerLives)));
 
         if (playerLives == null || playerLives <= 0) {
-            OtherUtils.sendCommandFeedbackQuiet(source, Component.nullToEmpty("Womp womp."));
+            sendCommandFeedbackQuiet(source, ModifiableText.LIVES_GET_SELF_NONE.get());
         }
 
         return 1;
@@ -210,26 +213,23 @@ public class LivesCommand extends Command {
 
     public int getAllLives(CommandSourceStack source) {
         if (checkBanned(source)) return -1;
-        boolean normalLife = isNormalLife();
-        String timeOrLives = normalLife ? "lives" : "time";
 
         if (!ScoreboardUtils.existsObjective(LivesManager.SCOREBOARD_NAME)) {
-            source.sendFailure(TextUtils.format("Nobody has been assigned {} yet", timeOrLives));
+            sendCommandFailure(source, ModifiableText.LIVES_UNASSIGNED_ALL.get());
             return -1;
         }
 
         //? if <= 1.20.2 {
-        /*Collection<Score> entries = ScoreboardUtils.getScores(LivesManager.SCOREBOARD_NAME);
-        *///?} else {
+        //Collection<Score> entries = ScoreboardUtils.getScores(LivesManager.SCOREBOARD_NAME);
+        //?} else {
         Collection<PlayerScoreEntry> entries = ScoreboardUtils.getScores(LivesManager.SCOREBOARD_NAME);
         //?}
         if (entries.isEmpty()) {
-            source.sendFailure(TextUtils.format("Nobody has been assigned {} yet", timeOrLives));
+            sendCommandFailure(source, ModifiableText.LIVES_UNASSIGNED_ALL.get());
             return -1;
         }
-        String timeOrLives2 = normalLife ? "Lives" : "Times";
 
-        MutableComponent text = TextUtils.format("Assigned {}: \n", timeOrLives2);
+        MutableComponent text = ModifiableText.LIVES_ASSIGNED_LIST.get().copy();
         //? if <= 1.20.2 {
         /*for (Score entry : entries) {
             String name = entry.getOwner();
@@ -240,78 +240,78 @@ public class LivesCommand extends Command {
             int lives = entry.value();
         //?}
             if (name.startsWith("`")) continue;
-            ChatFormatting color = livesManager.getColorForLives(lives);
-            if (normalLife) {
-                text.append(TextUtils.format("{} has {} {}\n", Component.literal(name).withStyle(color), livesManager.getFormattedLives(lives), TextUtils.pluralize("life", "lives", lives)));
-            }
-            else {
-                text.append(TextUtils.format("{} has {} left\n", Component.literal(name).withStyle(color), livesManager.getFormattedLives(lives)));
-            }
+            var color = livesManager.getColorForLives(lives);
+            //~ if >= 26.2 '.withStyle(color)' -> '.withColor(color.textColor())' {
+            text.append(ModifiableText.LIVES_ASSIGNED_LIST_ENTRY.get(Component.literal(name).withColor(color.textColor()), livesManager.getFormattedLives(lives), TextUtils.pluralize("life", "lives", lives)));
+            //~}
         }
 
-        OtherUtils.sendCommandFeedbackQuiet(source, text);
+        sendCommandFeedbackQuiet(source, text);
         return 1;
     }
 
     public int getLivesFor(CommandSourceStack source, ServerPlayer target) {
         if (checkBanned(source)) return -1;
         if (target == null) return -1;
-        boolean normalLife = isNormalLife();
-        String timeOrLives = normalLife ? "lives" : "time";
 
-        if (!target.ls$hasAssignedLives()) {
-            source.sendFailure(TextUtils.formatPlain("{} has not been assigned any {}", target, timeOrLives));
+        if (!((IPlayer) target).ls$hasAssignedLives()) {
+            sendCommandFailure(source, ModifiableText.LIVES_UNASSIGNED_OTHER.get(target));
             return -1;
         }
-        Integer lives = target.ls$getLives();
-        if (normalLife) {
-            OtherUtils.sendCommandFeedbackQuiet(source, TextUtils.format("{} has {} {}", target, livesManager.getFormattedLives(lives), TextUtils.pluralize("life", "lives", lives)));
-        }
-        else {
-            OtherUtils.sendCommandFeedbackQuiet(source, TextUtils.format("{} has {} left", target,livesManager.getFormattedLives(lives)));
-        }
+        Integer lives = ((IPlayer) target).ls$getLives();
+        sendCommandFeedbackQuiet(source, ModifiableText.LIVES_ASSIGNED_GET.get(target, livesManager.getFormattedLives(target), TextUtils.pluralize("life", "lives", lives)));
         return 1;
     }
 
     public int reloadLives(CommandSourceStack source) {
         if (checkBanned(source)) return -1;
-        boolean normalLife = isNormalLife();
-        String timeOrLives = normalLife ? "lives" : "times";
 
-        OtherUtils.sendCommandFeedback(source, TextUtils.formatLoosely("§7Reloading {}...", timeOrLives));
+        sendCommandFeedback(source, ModifiableText.LIVES_RELOADING.get());
         currentSeason.reloadAllPlayerTeams();
         return 1;
     }
 
-    public int lifeManager(CommandSourceStack source, Collection<ServerPlayer> targets, String timeArgument, boolean setNotGive, boolean reverse) {
-
+    public int lifeManager(CommandSourceStack source, Collection<ServerPlayer> targets, String timeArgument, boolean setNotGive, boolean reverse, boolean advancedDeath) {
+        //Fix for the cost of using a greedy string on the time argument.
+        if (timeArgument.endsWith(" true")) {
+            timeArgument = timeArgument.replace(" true", "");
+            advancedDeath = true;
+        }
+        if (timeArgument.endsWith(" false")) {
+            timeArgument = timeArgument.replace(" false", "");
+            advancedDeath = false;
+        }
         Time amount = OtherUtils.parseTimeFromArgument(timeArgument);
         if (amount == null || !amount.isPresent()) {
-            source.sendFailure(Component.literal(SessionCommand.INVALID_TIME_FORMAT_ERROR));
+            sendCommandFailure(source, Component.literal(SessionCommand.INVALID_TIME_FORMAT_ERROR));
             return -1;
         }
         if (reverse) amount.multiply(-1);
 
-        return lifeManager(source, targets, amount.getSeconds(), setNotGive);
+        return lifeManager(source, targets, amount.getSeconds(), setNotGive, advancedDeath);
     }
 
-    public int lifeManager(CommandSourceStack source, Collection<ServerPlayer> targets, int amount, boolean setNotGive) {
+    public int lifeManager(CommandSourceStack source, Collection<ServerPlayer> targets, int amount, boolean setNotGive, boolean advancedDeath) {
         if (checkBanned(source)) return -1;
         if (targets == null || targets.isEmpty()) return -1;
         boolean normalLife = isNormalLife();
-        String timeOrLives = normalLife ? "lives" : "time";
 
         if (setNotGive) {
 
             if (targets.size() == 1) {
-                OtherUtils.sendCommandFeedback(source, TextUtils.format("Set {}'s {} to {}", targets.iterator().next(), timeOrLives, livesManager.getFormattedLives(amount)));
+                sendCommandFeedback(source, ModifiableText.LIVES_SET_SINGLE.get(targets.iterator().next(), livesManager.getFormattedLives(amount)));
             }
             else {
-                OtherUtils.sendCommandFeedback(source, TextUtils.format("Set {} to {} for {} targets", timeOrLives, livesManager.getFormattedLives(amount), targets.size()));
+                sendCommandFeedback(source, ModifiableText.LIVES_SET_MULTIPLE.get(livesManager.getFormattedLives(amount), targets.size()));
             }
 
             for (ServerPlayer player : targets) {
-                player.ls$setLives(amount);
+                if (!advancedDeath) {
+                    ((IPlayer) player).ls$setLives(amount);
+                }
+                else {
+                    AdvancedDeathsManager.setPlayerLives(player, amount);
+                }
             }
         }
         else {
@@ -325,23 +325,29 @@ public class LivesCommand extends Command {
 
             if (targets.size() == 1) {
                 if (normalLife) {
-                    OtherUtils.sendCommandFeedback(source, TextUtils.format("{} {} {} {} {}", addOrRemove, Math.abs(amount), timeOrLives2, toOrFrom, targets.iterator().next()));
+                    sendCommandFeedback(source, ModifiableText.LIVES_CHANGE_SINGLE.get(addOrRemove, Math.abs(amount), timeOrLives2, toOrFrom, targets.iterator().next()));
                 }
                 else {
-                    OtherUtils.sendCommandFeedback(source, TextUtils.format("{} {} {} {}", addOrRemove, timeOrLives2, toOrFrom, targets.iterator().next()));
+                    sendCommandFeedback(source, ModifiableText.LIVES_CHANGE_SINGLE.get(addOrRemove, timeOrLives2, toOrFrom, targets.iterator().next()));
                 }
             }
             else {
                 if (normalLife) {
-                    OtherUtils.sendCommandFeedback(source, TextUtils.format("{} {} {} {} {} targets", addOrRemove, Math.abs(amount), timeOrLives2, toOrFrom, targets.size()));
+                    sendCommandFeedback(source, ModifiableText.LIVES_CHANGE_MULTIPLE.get(addOrRemove, Math.abs(amount), timeOrLives2, toOrFrom, targets.size()));
                 }
                 else {
-                    OtherUtils.sendCommandFeedback(source, TextUtils.format("{} {} {} {} targets", addOrRemove, timeOrLives2, toOrFrom, targets.size()));
+                    sendCommandFeedback(source, ModifiableText.LIVES_CHANGE_MULTIPLE.get(addOrRemove, timeOrLives2, toOrFrom, targets.size()));
                 }
             }
 
             for (ServerPlayer player : targets) {
-                player.ls$addLives(amount);
+                if (!advancedDeath) {
+                    ((IPlayer) player).ls$addLives(amount);
+                }
+                else {
+                    int setAmount = livesManager.getAddLivesResult(player, amount);
+                    AdvancedDeathsManager.setPlayerLives(player, setAmount);
+                }
             }
         }
         if (currentSeason instanceof DoubleLife doubleLife) {
@@ -353,15 +359,14 @@ public class LivesCommand extends Command {
     public int resetLives(CommandSourceStack source, Collection<ServerPlayer> targets) {
         if (checkBanned(source)) return -1;
         if (targets == null || targets.isEmpty()) return -1;
-        String timeOrLives = isNormalLife() ? "lives" : "time";
 
         targets.forEach(livesManager::resetPlayerLife);
 
         if (targets.size() == 1) {
-            OtherUtils.sendCommandFeedback(source, TextUtils.format("Reset {}'s {}", targets.iterator().next(), timeOrLives));
+            sendCommandFeedback(source, ModifiableText.LIVES_RESET_SINGLE.get(targets.iterator().next()));
         }
         else {
-            OtherUtils.sendCommandFeedback(source, TextUtils.format("Reset {} of {} targets", timeOrLives, targets.size()));
+            sendCommandFeedback(source, ModifiableText.LIVES_RESET_MULTIPLE.get(targets.size()));
         }
 
         return 1;
@@ -369,23 +374,21 @@ public class LivesCommand extends Command {
 
     public int resetAllLives(CommandSourceStack source) {
         if (checkBanned(source)) return -1;
-        String timeOrLives = isNormalLife() ? "lives" : "times";
 
         livesManager.resetAllPlayerLives();
-        OtherUtils.sendCommandFeedback(source, TextUtils.format("Reset everyone's {}", timeOrLives));
+        sendCommandFeedback(source, ModifiableText.LIVES_RESET_EVERYONE.get());
         return 1;
     }
 
     public int assignRandomLives(CommandSourceStack source, Collection<ServerPlayer> players) {
         if (checkBanned(source)) return -1;
         if (players == null || players.isEmpty()) return -1;
-        String timeOrLives = isNormalLife() ? "lives" : "times";
 
         if (players.size() == 1) {
-            OtherUtils.sendCommandFeedback(source, TextUtils.format("§7Assigning random {} to {}§7...", timeOrLives, players.iterator().next()));
+            sendCommandFeedback(source, ModifiableText.LIVES_RANDOMIZE_SINGLE.get(players.iterator().next()));
         }
         else {
-            OtherUtils.sendCommandFeedback(source, TextUtils.format("§7Assigning random {} to {}§7 targets...", timeOrLives, players.size()));
+            sendCommandFeedback(source, ModifiableText.LIVES_RANDOMIZE_MULTIPLE.get(players.size()));
         }
 
         livesManager.assignRandomLives(new ArrayList<>(players));

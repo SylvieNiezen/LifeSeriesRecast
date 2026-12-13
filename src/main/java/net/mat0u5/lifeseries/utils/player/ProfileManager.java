@@ -7,11 +7,14 @@ import com.google.gson.JsonParser;
 import com.mojang.authlib.GameProfile;
 import com.mojang.authlib.properties.Property;
 import com.mojang.datafixers.util.Pair;
-import net.mat0u5.lifeseries.events.Events;
+import net.mat0u5.lifeseries.LifeSeries;
+import net.mat0u5.lifeseries.mixin.ChunkMapAccessor;
 import net.mat0u5.lifeseries.mixin.PlayerAccessor;
+import net.mat0u5.lifeseries.mixin.TrackedEntityAccessor;
+import net.mat0u5.lifeseries.utils.interfaces.IPlayer;
 import net.mat0u5.lifeseries.utils.other.OtherUtils;
+import net.mat0u5.matlib.utils.other.Tuple;
 import net.minecraft.network.protocol.game.*;
-import net.minecraft.server.level.ChunkMap;
 import net.minecraft.server.level.ServerChunkCache;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -23,14 +26,13 @@ import net.minecraft.world.level.biome.BiomeManager;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
-import java.lang.reflect.Field;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 
-import static net.mat0u5.lifeseries.Main.currentSeason;
-import static net.mat0u5.lifeseries.Main.server;
+import static net.mat0u5.lifeseries.LifeSeries.currentSeason;
+import static net.mat0u5.matlib.MatLib.server;
 
 //? if > 1.21 {
 import com.mojang.authlib.properties.PropertyMap;
@@ -41,17 +43,36 @@ public class ProfileManager {
 
     private static final Map<UUID, Property> originalSkins = new HashMap<>();
     private static final Map<UUID, String> originalNames = new HashMap<>();
+    public static final Map<UUID, String> manualSkins = new HashMap<>();
 
-    public enum ProfileChange {
+    public static class ProfileChange {
+        final ProfileChangeType type;
+        final String info;
+        public ProfileChange(ProfileChangeType type) {
+            this(type, "");
+        }
+        public ProfileChange(ProfileChangeType type, String info) {
+            this.type = type;
+            this.info = info;
+        }
+        public static ProfileChange none() {
+            return new ProfileChange(ProfileChangeType.NONE);
+        }
+        public static ProfileChange empty() {
+            return new ProfileChange(ProfileChangeType.EMPTY);
+        }
+        public static ProfileChange original() {
+            return new ProfileChange(ProfileChangeType.ORIGINAL);
+        }
+        public static ProfileChange set(String info) {
+            return new ProfileChange(ProfileChangeType.SET, info);
+        }
+    }
+    public enum ProfileChangeType {
         NONE,
         EMPTY,
         ORIGINAL,
         SET;
-        String info = "";
-        public ProfileChange withInfo(String info) {
-            this.info = info;
-            return this;
-        }
     }
 
     public static CompletableFuture<Boolean> modifyProfile(ServerPlayer player, ProfileChange skinChange, ProfileChange usernameChange) {
@@ -66,20 +87,27 @@ public class ProfileManager {
                 }
 
                 Property targetSkin = null;
-                if (skinChange == ProfileChange.ORIGINAL) {
+                if (skinChange.type == ProfileChangeType.ORIGINAL) {
                     targetSkin = originalSkins.get(player.getUUID());
                 }
-                if (skinChange == ProfileChange.SET) {
+                if (skinChange.type == ProfileChangeType.SET) {
                     targetSkin = fetchSkinFromUsername(skinChange.info);
                 }
 
-                setProfile(player, skinChange, usernameChange, targetSkin);
+                Tuple<Boolean, Boolean> changed = setProfile(player, skinChange, usernameChange, targetSkin);
+                boolean changedSkin = changed.x;
+                boolean changedName = changed.y;
 
-                refreshPlayerProfile(player);
-                if (usernameChange != ProfileChange.NONE) {
-                    currentSeason.onPlayerJoin(player);
+                if (changedSkin || changedName) {
+                    refreshPlayerProfile(player);
+                    if (usernameChange.type != ProfileChangeType.NONE && changedName) {
+                        currentSeason.onPlayerJoin(player);
+                        currentSeason.usernameChanged(player);
+                    }
+                    LifeSkinsManager.refreshLifeSkin(player);
                 }
-                return true;
+                currentSeason.updateClientPlayerTeam(player);
+                return changedSkin || changedName;
 
             } catch (Exception e) {
                 e.printStackTrace();
@@ -88,28 +116,28 @@ public class ProfileManager {
         });
     }
 
-    private static void setProfile(ServerPlayer player, ProfileChange skinChange, ProfileChange usernameChange, Property targetSkin) {
+    private static Tuple<Boolean, Boolean> setProfile(ServerPlayer player, ProfileChange skinChange, ProfileChange usernameChange, Property targetSkin) {
         GameProfile currentProfile = player.getGameProfile();
 
         String name = OtherUtils.profileName(currentProfile);
-        if (usernameChange == ProfileChange.ORIGINAL) {
+        if (usernameChange.type == ProfileChangeType.ORIGINAL) {
             name = originalNames.get(player.getUUID());
         }
-        if (usernameChange == ProfileChange.SET) {
+        if (usernameChange.type == ProfileChangeType.SET) {
             name = usernameChange.info;
         }
 
 
         //? if > 1.21.6 {
         Multimap<String, Property> properties;
-        if (skinChange != ProfileChange.NONE) {
+        if (skinChange.type != ProfileChangeType.NONE) {
             properties = ArrayListMultimap.create();
             OtherUtils.profileProperties(currentProfile).forEach((key, property) -> {
                 if (!key.equals("textures") && property != null) {
                     properties.put(key, property);
                 }
             });
-            if (skinChange != ProfileChange.EMPTY && targetSkin != null) {
+            if (skinChange.type != ProfileChangeType.EMPTY && targetSkin != null) {
                 properties.put("textures", targetSkin);
             }
         }
@@ -127,19 +155,25 @@ public class ProfileManager {
                 //?}
         );
         //? if <= 1.21.6 {
-        /*if (skinChange != ProfileChange.NONE) {
+        /*if (skinChange.type != ProfileChangeType.NONE) {
             OtherUtils.profileProperties(currentProfile).forEach((key, property) -> {
                 if (!key.equals("textures") && property != null) {
                     newProfile.getProperties().put(key, property);
                 }
             });
-            if (skinChange != ProfileChange.EMPTY && targetSkin != null) {
+            if (skinChange.type != ProfileChangeType.EMPTY && targetSkin != null) {
                 newProfile.getProperties().put("textures", targetSkin);
             }
         }
         *///?}
 
-        ((PlayerAccessor) player).ls$setGameProfile(newProfile);
+        boolean changedName = usernameChange.type != ProfileChangeType.NONE && !Objects.equals(OtherUtils.profileName(currentProfile), OtherUtils.profileName(newProfile));
+        Property originalSkin = getSkinProperty(player.getGameProfile());
+        boolean changedSkin = skinChange.type != ProfileChangeType.NONE && !areEqualSkins(originalSkin, targetSkin);
+        if (changedName  || changedSkin) {
+            ((PlayerAccessor) player).ls$setGameProfile(newProfile);
+        }
+        return Tuple.of(changedSkin, changedName);
     }
 
     private static Property getSkinProperty(GameProfile profile) {
@@ -194,7 +228,7 @@ public class ProfileManager {
     }
 
     private static void refreshPlayerProfile(ServerPlayer player) {
-        ServerLevel level = player.ls$getServerLevel();
+        ServerLevel level = ((IPlayer) player).ls$getServerLevel();
         PlayerList playerList = server.getPlayerList();
 
         List<UUID> uuidList = Collections.singletonList(player.getUUID());
@@ -221,8 +255,8 @@ public class ProfileManager {
         /*player.connection.send(new ClientboundRespawnPacket(
                         new CommonPlayerSpawnInfo(
                                 //? if <= 1.20.3 {
-                                /^level.dimensionTypeId(),
-                                ^///?} else {
+                                //level.dimensionTypeId(),
+                                //?} else {
                                 level.dimensionTypeRegistration(),
                                 //?}
                                 level.dimension(),
@@ -244,7 +278,11 @@ public class ProfileManager {
                         level.dimension(),
                         BiomeManager.obfuscateSeed(level.getSeed()),
                         player.gameMode.getGameModeForPlayer(),
-                        player.gameMode.getPreviousGameModeForPlayer(),
+                        //? if <= 26.2 {
+                        //player.gameMode.getPreviousGameModeForPlayer(),
+                        //?} else {
+                        Optional.ofNullable(player.gameMode.getPreviousGameModeForPlayer()),
+                        //?}
                         level.isDebug(),
                         level.isFlat(),
                         player.getLastDeathLocation(),
@@ -261,50 +299,29 @@ public class ProfileManager {
     private static void refreshEntityForTrackers(ServerPlayer player, ServerLevel level) {
         try {
             ServerChunkCache chunkSource = level.getChunkSource();
-            ChunkMap chunkMap = chunkSource.chunkMap;
+            TrackedEntityAccessor trackedEntity = ((ChunkMapAccessor) chunkSource.chunkMap).getEntityTrackers().get(player.getId());
+            if (trackedEntity == null) return;
 
-            Field entityMapField = ChunkMap.class.getDeclaredField("entityMap");
-            entityMapField.setAccessible(true);
-            @SuppressWarnings("unchecked")
-            Map<Integer, Object> entityMap = (Map<Integer, Object>) entityMapField.get(chunkMap);
-
-            Object trackedEntity = entityMap.get(player.getId());
-            if (trackedEntity != null) {
-                Field seenByField = trackedEntity.getClass().getDeclaredField("seenBy");
-                seenByField.setAccessible(true);
-                @SuppressWarnings("unchecked")
-                Set<Object> seenBy = (Set<Object>) seenByField.get(trackedEntity);
-
-                Field serverEntityField = trackedEntity.getClass().getDeclaredField("serverEntity");
-                serverEntityField.setAccessible(true);
-                Object serverEntity = serverEntityField.get(trackedEntity);
-
-                for (Object connection : seenBy) {
-                    Field playerField = connection.getClass().getDeclaredField("player");
-                    playerField.setAccessible(true);
-                    ServerPlayer trackingPlayer = (ServerPlayer) playerField.get(connection);
-
-                    serverEntity.getClass().getMethod("addPairing", ServerPlayer.class)
-                            .invoke(serverEntity, trackingPlayer);
-                }
-            }
+            trackedEntity.getSeenBy().forEach(connection ->
+                    trackedEntity.getServerEntity().addPairing(connection.getPlayer())
+            );
         } catch (Exception e) {
-            System.err.println("Entity tracker refresh failed: " + e.getMessage());
+            LifeSeries.LOGGER.error("Entity tracker refresh failed: " + e.getMessage());
         }
     }
 
     private static void restorePlayerState(ServerPlayer player, ServerLevel level, PlayerList playerList) {
         //? if <= 1.21 {
-        /*player.connection.send(new ClientboundPlayerPositionPacket(player.getX(), player.getY(), player.getZ(), player.getYRot(), player.getXRot(), Collections.emptySet(), 0));
-        *///?} else {
+        //player.connection.send(new ClientboundPlayerPositionPacket(player.getX(), player.getY(), player.getZ(), player.getYRot(), player.getXRot(), Collections.emptySet(), 0));
+        //?} else {
         player.connection.send(new ClientboundPlayerPositionPacket(0, PositionMoveRotation.of(player), Collections.emptySet()));
         //?}
 
         //? if <= 1.21 {
-        /*player.connection.send(new ClientboundSetCarriedItemPacket(player.getInventory().selected));
-        *///?} else if <= 1.21.4 {
-        /*player.connection.send(new ClientboundSetCursorItemPacket(player.getInventory().getSelected()));
-        *///?} else {
+        //player.connection.send(new ClientboundSetCarriedItemPacket(player.getInventory().selected));
+        //?} else if <= 1.21.4 {
+        //player.connection.send(new ClientboundSetCursorItemPacket(player.getInventory().getSelected()));
+        //?} else {
         player.connection.send(new ClientboundSetCursorItemPacket(player.getInventory().getSelectedItem()));
         //?}
 
@@ -316,8 +333,8 @@ public class ProfileManager {
 
         for (MobEffectInstance effect : player.getActiveEffects()) {
             //? if <= 1.20.3 {
-            /*player.connection.send(new ClientboundUpdateMobEffectPacket(player.getId(), effect));
-            *///?} else {
+            //player.connection.send(new ClientboundUpdateMobEffectPacket(player.getId(), effect));
+            //?} else {
             player.connection.send(new ClientboundUpdateMobEffectPacket(player.getId(), effect, false));
             //?}
         }
@@ -354,7 +371,7 @@ public class ProfileManager {
     public static CompletableFuture<Boolean> resetPlayer(ServerPlayer player) {
         if (player == null) return CompletableFuture.completedFuture(false);
         if (hasChangedName(player) || hasChangedSkin(player)) {
-            return modifyProfile(player, ProfileChange.ORIGINAL, ProfileChange.ORIGINAL);
+            return modifyProfile(player, ProfileChange.original(), ProfileChange.original());
         }
         return CompletableFuture.completedFuture(false);
     }
@@ -374,18 +391,21 @@ public class ProfileManager {
         if (originalSkins.containsKey(uuid)) {
             Property currentSkin = getSkinProperty(player.getGameProfile());
             Property originalSkin = originalSkins.get(uuid);
-            //? if <= 1.20 {
-            /*if (currentSkin != null && originalSkin != null && !currentSkin.getValue().equalsIgnoreCase(originalSkin.getValue())) {
-             *///?} else {
-            if (currentSkin != null && originalSkin != null && !currentSkin.value().equalsIgnoreCase(originalSkin.value())) {
-                //?}
-                return true;
-            }
-            if ((currentSkin == null) != (originalSkin == null)) {
-                return true;
-            }
+            return !areEqualSkins(currentSkin, originalSkin);
         }
         return false;
+    }
+
+    public static boolean areEqualSkins(Property skin1, Property skin2) {
+        //~ if > 1.20 '.getValue()' -> '.value()' {
+        if (skin1 != null && skin2 != null && !skin1.value().equalsIgnoreCase(skin2.value())) {
+        //~}
+            return false;
+        }
+        if ((skin1 == null) != (skin2 == null)) {
+            return false;
+        }
+        return true;
     }
 
     public static void resetAll() {

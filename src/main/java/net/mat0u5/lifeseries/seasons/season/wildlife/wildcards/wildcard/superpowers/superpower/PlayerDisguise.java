@@ -1,24 +1,31 @@
 package net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.superpowers.superpower;
 
-import net.mat0u5.lifeseries.network.NetworkHandlerServer;
+import net.mat0u5.lifeseries.seasons.season.wildlife.WildLifeConfig;
+import net.mat0u5.matlib.config.entry.ConfigRef;
+import net.mat0u5.lifeseries.config.modifiable.ModifiableSound;
+import net.mat0u5.lifeseries.config.modifiable.ModifiableText;
+import net.mat0u5.lifeseries.network.LifeSeriesNetworkHandlerServer;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.superpowers.Superpowers;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.superpowers.ToggleableSuperpower;
-import net.mat0u5.lifeseries.utils.other.TextUtils;
+import net.mat0u5.lifeseries.utils.interfaces.IPlayer;
+import net.mat0u5.matlib.utils.other.TextUtils;
 import net.mat0u5.lifeseries.utils.player.PlayerUtils;
 import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
+
 //? if >= 1.21.9 {
 import net.mat0u5.lifeseries.mixin.MannequinAccessor;
 import net.minecraft.world.entity.decoration.Mannequin;
 //?}
 
 public class PlayerDisguise extends ToggleableSuperpower {
+    public static final ConfigRef<Boolean> DAMAGE_CANCELS = ConfigRef.of(() -> WildLifeConfig.get().WILDCARD_SUPERPOWERS_PLAYER_DISGUISE_DAMAGE_CANCELS);
+    public static int COOLDOWN_MILLIS = 10000;
 
     private String copiedPlayerName = "";
     private String copiedPlayerUUID = "";
@@ -34,7 +41,7 @@ public class PlayerDisguise extends ToggleableSuperpower {
 
     @Override
     public int deactivateCooldownMillis() {
-        return 10000;
+        return COOLDOWN_MILLIS;
     }
 
     @Override
@@ -56,20 +63,20 @@ public class PlayerDisguise extends ToggleableSuperpower {
                 if (!PlayerUtils.isFakePlayer(lookingAtPlayer)) {
                     copiedPlayerUUID = lookingAtPlayer.getStringUUID();
                     copiedPlayerName = TextUtils.textToLegacyString(lookingAtPlayer.getDisplayName());
-                    player.ls$playNotifySound(SoundEvents.RESPAWN_ANCHOR_CHARGE, SoundSource.MASTER, 0.3f, 1);
-                    PlayerUtils.displayMessageToPlayer(player, TextUtils.format("Copied DNA of {}", lookingAtPlayer).append(Component.nullToEmpty(" — Press again to disguise")), 65);
+                    ModifiableSound.WILDLIFE_SUPERPOWERS_PLAYERDISGUISE_COPY.play(player, 0.3f, 1);
+                    PlayerUtils.displayMessageToPlayer(player, ModifiableText.WILDLIFE_POWER_PLAYERDISGUISE.get(lookingAtPlayer), 65);
                     return;
                 }
             }
         }
 
         if (copiedPlayerName.isEmpty() || copiedPlayerUUID.isEmpty()) {
-            PlayerUtils.displayMessageToPlayer(player, Component.nullToEmpty("You are not looking at a player."), 65);
+            PlayerUtils.displayMessageToPlayer(player, ModifiableText.WILDLIFE_POWER_PLAYERDISGUISE_ERROR.get(), 65);
             return;
         }
 
-        ServerLevel playerLevel = player.ls$getServerLevel();
-        playerLevel.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.PUFFER_FISH_BLOW_UP, SoundSource.MASTER, 1, 1);
+        ServerLevel playerLevel = ((IPlayer) player).ls$getServerLevel();
+        playerLevel.playSound(null, player.getX(), player.getY(), player.getZ(), ModifiableSound.WILDLIFE_SUPERPOWERS_PLAYERDISGUISE_START.get(), SoundSource.MASTER, 1, 1);
         Vec3 playerPos = player.position();
         playerLevel.sendParticles(
                 ParticleTypes.EXPLOSION,
@@ -85,7 +92,7 @@ public class PlayerDisguise extends ToggleableSuperpower {
         if (copiedPlayerName.isEmpty() || copiedPlayerUUID.isEmpty()) return;
         ServerPlayer player = getPlayer();
         if (player == null) return;
-        NetworkHandlerServer.sendPlayerDisguise(player.getUUID().toString(), player.getName().getString(), copiedPlayerUUID, copiedPlayerName);
+        LifeSeriesNetworkHandlerServer.sendPlayerDisguise(player.getUUID().toString(), player.getName().getString(), copiedPlayerUUID, copiedPlayerName);
     }
 
     @Override
@@ -93,18 +100,19 @@ public class PlayerDisguise extends ToggleableSuperpower {
         super.deactivate();
         ServerPlayer player = getPlayer();
         if (player == null) return;
-        ServerLevel playerLevel = player.ls$getServerLevel();
-        playerLevel.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.PUFFER_FISH_BLOW_OUT, SoundSource.MASTER, 1, 1);
+        ServerLevel playerLevel = ((IPlayer) player).ls$getServerLevel();
+        playerLevel.playSound(null, player.getX(), player.getY(), player.getZ(), ModifiableSound.WILDLIFE_SUPERPOWERS_PLAYERDISGUISE_END.get(), SoundSource.MASTER, 1, 1);
         Vec3 playerPos = player.position();
         playerLevel.sendParticles(
                 ParticleTypes.EXPLOSION,
                 playerPos.x(), playerPos.y(), playerPos.z(),
                 2, 0, 0, 0, 0
         );
-        NetworkHandlerServer.sendPlayerDisguise(player.getUUID().toString(), player.getName().getString(), "", "");
+        LifeSeriesNetworkHandlerServer.sendPlayerDisguise(player.getUUID().toString(), player.getName().getString(), "", "");
     }
 
     public void onTakeDamage() {
+        if (!DAMAGE_CANCELS.get()) return;
         deactivate();
     }
 }

@@ -2,11 +2,12 @@ package net.mat0u5.lifeseries.seasons.secretsociety;
 
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.StringArgumentType;
-import net.mat0u5.lifeseries.command.manager.Command;
+import net.mat0u5.lifeseries.command.manager.CustomCommand;
+import net.mat0u5.lifeseries.config.modifiable.ModifiableText;
 import net.mat0u5.lifeseries.seasons.session.SessionTranscript;
-import net.mat0u5.lifeseries.utils.other.OtherUtils;
-import net.mat0u5.lifeseries.utils.other.TextUtils;
-import net.mat0u5.lifeseries.utils.player.PermissionManager;
+import net.mat0u5.lifeseries.seasons.util.WatcherManager;
+import net.mat0u5.lifeseries.utils.interfaces.IPlayer;
+import net.mat0u5.matlib.utils.player.PermissionManager;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.network.chat.Component;
@@ -15,17 +16,17 @@ import net.minecraft.server.level.ServerPlayer;
 import java.util.ArrayList;
 import java.util.List;
 
-import static net.mat0u5.lifeseries.Main.currentSeason;
+import static net.mat0u5.lifeseries.LifeSeries.currentSeason;
 
-public class SocietyCommands extends Command {
+public class SocietyCommands extends CustomCommand {
 
-    public SecretSociety get() {
+    public SecretSociety getSociety() {
         return currentSeason.secretSociety;
     }
 
     @Override
     public boolean isAllowed() {
-        return get().SOCIETY_ENABLED;
+        return getSociety().SOCIETY_ENABLED.get();
     }
 
     @Override
@@ -75,32 +76,38 @@ public class SocietyCommands extends Command {
                     .executes(context -> societyEnd(context.getSource()))
                 )
                 .then(literal("members")
-                    .requires(PermissionManager::isAdmin)
                         .then(literal("add")
-                            .then(argument("player", EntityArgument.player())
-                                .executes(context -> membersAdd(context.getSource(), EntityArgument.getPlayer(context, "player")))
-                            )
+                                .requires(PermissionManager::isAdmin)
+                                .then(argument("player", EntityArgument.player())
+                                    .executes(context -> membersAdd(context.getSource(), EntityArgument.getPlayer(context, "player")))
+                                )
                         )
                         .then(literal("remove")
-                            .then(argument("player", EntityArgument.player())
-                                .executes(context -> membersRemove(context.getSource(), EntityArgument.getPlayer(context, "player")))
-                            )
+                                .requires(PermissionManager::isAdmin)
+                                .then(argument("player", EntityArgument.player())
+                                    .executes(context -> membersRemove(context.getSource(), EntityArgument.getPlayer(context, "player")))
+                                )
                         )
                         .then(literal("list")
-                            .executes(context -> membersList(context.getSource()))
+                                .requires(source -> {
+                                    if (PermissionManager.isAdmin(source)) return true;
+                                    ServerPlayer self = source.getPlayer();
+                                    return self != null && WatcherManager.WATCHERS_SEE_BOOGEY_AND_SOCIETY.get() && ((IPlayer) self).ls$isWatcher();
+                                })
+                                .executes(context -> membersList(context.getSource()))
                         )
                 )
         );
     }
     public int membersRemove(CommandSourceStack source, ServerPlayer target) {
         if (checkBanned(source)) return -1;
-        SecretSociety society = get();
+        SecretSociety society = getSociety();
         if (society == null) return -1;
         if (checkSocietyRunning(source)) return -1;
         if (target == null) return -1;
 
         if (!society.isMember(target)) {
-            source.sendFailure(Component.nullToEmpty("That player is not a Member"));
+            sendCommandFailure(source, ModifiableText.SOCIETY_MEMBER_ERROR.get());
             return -1;
         }
 
@@ -110,13 +117,13 @@ public class SocietyCommands extends Command {
 
     public int membersAdd(CommandSourceStack source, ServerPlayer target) {
         if (checkBanned(source)) return -1;
-        SecretSociety society = get();
+        SecretSociety society = getSociety();
         if (society == null) return -1;
         if (checkSocietyRunning(source)) return -1;
         if (target == null) return -1;
 
         if (society.isMember(target)) {
-            source.sendFailure(Component.nullToEmpty("That player already a Member"));
+            sendCommandFailure(source, ModifiableText.SOCIETY_MEMBER_ERROR_DUPLICATE.get());
             return -1;
         }
 
@@ -126,12 +133,12 @@ public class SocietyCommands extends Command {
 
     public int membersList(CommandSourceStack source) {
         if (checkBanned(source)) return -1;
-        SecretSociety society = get();
+        SecretSociety society = getSociety();
         if (society == null) return -1;
         if (checkSocietyRunning(source)) return -1;
 
         if (society.members.isEmpty()) {
-            source.sendFailure(Component.nullToEmpty("The are no Secret Society members"));
+            sendCommandFailure(source, ModifiableText.SOCIETY_MEMBER_ERROR_NONE.get());
             return -1;
         }
 
@@ -141,24 +148,24 @@ public class SocietyCommands extends Command {
             if (player == null) continue;
             societyMembers.add(player.getScoreboardName());
         }
-        OtherUtils.sendCommandFeedbackQuiet(source, TextUtils.formatLoosely("Secret Society Members: §7{}", societyMembers));
+        sendCommandFeedbackQuiet(source, ModifiableText.SOCIETY_MEMBERS.get(societyMembers));
         return 1;
     }
 
     public boolean checkSocietyRunning(CommandSourceStack source) {
-        SecretSociety society = get();
+        SecretSociety society = getSociety();
         if (society == null) return false;
         if (society.societyEnded) {
-            source.sendFailure(Component.nullToEmpty("The Secret Society has already ended"));
+            sendCommandFailure(source, ModifiableText.SOCIETY_ERROR_ENDED.get());
             if (PermissionManager.isAdmin(source)) {
-                OtherUtils.sendCommandFeedbackQuiet(source, Component.nullToEmpty("§7Use '/society begin' or '/society begin <secret_word>' to start."));
+                sendCommandFeedbackQuiet(source, ModifiableText.SOCIETY_START_PROMPT.get());
             }
             return true;
         }
         if (!society.societyStarted) {
-            source.sendFailure(Component.nullToEmpty("The Secret Society has not started yet"));
+            sendCommandFailure(source, ModifiableText.SOCIETY_ERROR_STARTED.get());
             if (PermissionManager.isAdmin(source)) {
-                OtherUtils.sendCommandFeedbackQuiet(source, Component.nullToEmpty("§7Use '/society begin' or '/society begin <secret_word>' to start."));
+                sendCommandFeedbackQuiet(source, ModifiableText.SOCIETY_START_PROMPT.get());
             }
             return true;
         }
@@ -167,27 +174,27 @@ public class SocietyCommands extends Command {
 
     public int societyBegin(CommandSourceStack source, String word) {
         if (checkBanned(source)) return -1;
-        SecretSociety society = get();
+        SecretSociety society = getSociety();
         if (society == null) return -1;
 
-        OtherUtils.sendCommandFeedback(source, Component.nullToEmpty("§7Starting the Secret Society..."));
+        sendCommandFeedback(source, ModifiableText.SOCIETY_STARTING.get());
         society.startSociety(word);
         return 1;
     }
 
     public int societyEnd(CommandSourceStack source) {
         if (checkBanned(source)) return -1;
-        SecretSociety society = get();
+        SecretSociety society = getSociety();
         if (society == null) return -1;
 
-        OtherUtils.sendCommandFeedback(source, Component.nullToEmpty("§7Ending the Secret Society..."));
+        sendCommandFeedback(source, ModifiableText.SOCIETY_ENDING.get());
         society.forceEndSociety();
         return 1;
     }
 
     public int societyFail(CommandSourceStack source) {
         if (checkBanned(source)) return -1;
-        SecretSociety society = get();
+        SecretSociety society = getSociety();
         if (society == null) return -1;
         ServerPlayer self = source.getPlayer();
         if (self == null) return -1;
@@ -195,14 +202,14 @@ public class SocietyCommands extends Command {
 
         SocietyMember member = society.getMember(self);
         if (member == null) {
-            source.sendFailure(Component.nullToEmpty("You are not a member of the Secret Society"));
+            sendCommandFailure(source, ModifiableText.SOCIETY_MEMBER_ERROR_SELF.get());
             if (PermissionManager.isAdmin(self)) {
-                OtherUtils.sendCommandFeedback(source, Component.nullToEmpty("§7Use the §f\"/society fail §lconfirm\"§l§7 command to bypass this"));
+                sendCommandFeedback(source, ModifiableText.SOCIETY_MEMBER_ERROR_FAILBYPASS.get());
             }
             return -1;
         }
         if (!member.initiated) {
-            source.sendFailure(Component.nullToEmpty("You have not been initiated"));
+            sendCommandFailure(source, ModifiableText.SOCIETY_MEMBER_ERROR_INITIALIZE.get());
             return -1;
         }
 
@@ -213,7 +220,7 @@ public class SocietyCommands extends Command {
 
     public int societyFailConfirm(CommandSourceStack source) {
         if (checkBanned(source)) return -1;
-        SecretSociety society = get();
+        SecretSociety society = getSociety();
         if (society == null) return -1;
         ServerPlayer self = source.getPlayer();
         if (self == null) return -1;
@@ -226,7 +233,7 @@ public class SocietyCommands extends Command {
 
     public int societySuccess(CommandSourceStack source) {
         if (checkBanned(source)) return -1;
-        SecretSociety society = get();
+        SecretSociety society = getSociety();
         if (society == null) return -1;
         ServerPlayer self = source.getPlayer();
         if (self == null) return -1;
@@ -234,14 +241,14 @@ public class SocietyCommands extends Command {
 
         SocietyMember member = society.getMember(self);
         if (member == null) {
-            source.sendFailure(Component.nullToEmpty("You are not a member of the Secret Society"));
+            sendCommandFailure(source, ModifiableText.SOCIETY_MEMBER_ERROR_SELF.get());
             if (PermissionManager.isAdmin(self)) {
-                OtherUtils.sendCommandFeedback(source, Component.nullToEmpty("§7Use the §f\"/society success §lconfirm\"§l§7 command to bypass this"));
+                sendCommandFeedback(source, ModifiableText.SOCIETY_MEMBER_ERROR_SUCCESSBYPASS.get());
             }
             return -1;
         }
         if (!member.initiated) {
-            source.sendFailure(Component.nullToEmpty("You have not been initiated"));
+            sendCommandFailure(source, ModifiableText.SOCIETY_MEMBER_ERROR_INITIALIZE.get());
             return -1;
         }
 
@@ -252,7 +259,7 @@ public class SocietyCommands extends Command {
 
     public int societySuccessConfirm(CommandSourceStack source) {
         if (checkBanned(source)) return -1;
-        SecretSociety society = get();
+        SecretSociety society = getSociety();
         if (society == null) return -1;
         ServerPlayer self = source.getPlayer();
         if (self == null) return -1;
@@ -265,7 +272,7 @@ public class SocietyCommands extends Command {
 
     public int initiate(CommandSourceStack source) {
         if (checkBanned(source)) return -1;
-        SecretSociety society = get();
+        SecretSociety society = getSociety();
         if (society == null) return -1;
         ServerPlayer self = source.getPlayer();
         if (self == null) return -1;
@@ -273,11 +280,11 @@ public class SocietyCommands extends Command {
 
         SocietyMember member = society.getMember(self);
         if (member == null) {
-            source.sendFailure(Component.nullToEmpty("You are not a member of the Secret Society"));
+            sendCommandFailure(source, ModifiableText.SOCIETY_MEMBER_ERROR_SELF.get());
             return -1;
         }
         if (member.initiated) {
-            source.sendFailure(Component.nullToEmpty("You have already been initiated"));
+            sendCommandFailure(source, ModifiableText.SOCIETY_MEMBER_ERROR_INITIALIZED.get());
             return -1;
         }
 
