@@ -19,7 +19,11 @@ public enum Wildcards {
     MOB_SWAP,
     SUPERPOWERS,
     CALLBACK,
-    EMPTY;
+    EMPTY,
+    GRAVITY_SWAP,
+    PLAYER_SWAP,
+    PET_SNAILS;
+;
 
 
     public Wildcard getInstance() {
@@ -34,6 +38,9 @@ public enum Wildcards {
         if (this == SUPERPOWERS) return new SuperpowersWildcard();
         if (this == CALLBACK) return new Callback();
         if (this == EMPTY) return new EmptyWildcard();
+        if (this == GRAVITY_SWAP) return new GravitySwap();
+        if (this == PLAYER_SWAP) return new PlayerSwap();
+        if (this == PET_SNAILS) return new PetSnails();
         return null;
     }
 
