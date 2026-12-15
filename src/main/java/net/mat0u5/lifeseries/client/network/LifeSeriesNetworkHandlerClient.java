@@ -3,6 +3,7 @@ package net.mat0u5.lifeseries.client.network;
 import com.google.auto.service.AutoService;
 import io.netty.buffer.Unpooled;
 import net.mat0u5.lifeseries.LifeSeries;
+import net.mat0u5.lifeseries.client.utils.ClientSeasonChanger;
 import net.mat0u5.lifeseries.client.LifeSeriesClient;
 import net.mat0u5.lifeseries.client.compatibilities.VoicechatClient;
 import net.mat0u5.lifeseries.client.features.LifeSkinsClient;
@@ -69,8 +70,8 @@ import java.util.List;
 import java.util.UUID;
 
 //? if <= 1.20 {
-//import net.minecraft.network.protocol.login.ServerboundCustomQueryPacket;
-//?} else {
+/*import net.minecraft.network.protocol.login.ServerboundCustomQueryPacket;
+*///?} else {
 import net.minecraft.network.protocol.login.ServerboundCustomQueryAnswerPacket;
 import net.mat0u5.matlib.network.packets.CustomQueryPacket;
 //?}
@@ -138,8 +139,8 @@ public class LifeSeriesNetworkHandlerClient implements RegistrableClient {
             EntityType<?> morphType = null;
             if (!morphTypeStr.equalsIgnoreCase("null") && !morphUUIDStr.isEmpty()) {
                 //? if <= 1.21 {
-                //morphType = BuiltInRegistries.ENTITY_TYPE.get(IdentifierHelper.parse(morphTypeStr));
-                 //?} else {
+                /*morphType = BuiltInRegistries.ENTITY_TYPE.get(IdentifierHelper.parse(morphTypeStr));
+                 *///?} else {
                 morphType = BuiltInRegistries.ENTITY_TYPE.getValue(IdentifierHelper.parse(morphTypeStr));
                 //?}
             }
@@ -218,6 +219,7 @@ public class LifeSeriesNetworkHandlerClient implements RegistrableClient {
         SimplePackets.CURRENT_SEASON.setClientReceive(payload -> {
             if (LifeSeries.DEBUG) LifeSeries.LOGGER.info("[PACKET_CLIENT] Updated current season to {}", payload.value());
             LifeSeriesClient.clientCurrentSeason = Seasons.getSeasonFromStringName(payload.value());
+            ClientSeasonChanger.matchServerSeasonConfig(LifeSeriesClient.clientCurrentSeason);
             LifeSeriesResourcePacks.checkClientPacks();
             LifeSeriesClient.reloadConfig();
         });
@@ -235,8 +237,8 @@ public class LifeSeriesNetworkHandlerClient implements RegistrableClient {
                 totemItem = AnimationUtils.getSecretLifeTotemItem(payload.value().equalsIgnoreCase("task_red"));
             }
             //? if <= 26.2 {
-            //Minecraft.getInstance().gameRenderer.displayItemActivation(totemItem);
-            //?} else {
+            /*Minecraft.getInstance().gameRenderer.displayItemActivation(totemItem);
+            *///?} else {
             Minecraft.getInstance().player.displayItemActivation(totemItem);
             //?}
         });
@@ -364,6 +366,7 @@ public class LifeSeriesNetworkHandlerClient implements RegistrableClient {
             }
         });
         SimplePackets.STOP_TRIVIA_SOUNDS.setClientReceive(payload -> ClientSounds.stopTriviaSounds());
+        SimplePackets.SOUND_BEHAVIORS.setClientReceive(payload -> ClientSounds.setSoundBehaviors(payload.value()));
         SimplePackets.REMOVE_SLEEP_SCREENS.setClientReceive(payload -> {
             Minecraft client = Minecraft.getInstance();
             if (RenderUtils.getScreen() instanceof EmptySleepScreen || (RenderUtils.getScreen() instanceof NewQuizScreen quizScreen && !quizScreen.shouldCloseOnEsc()) || (RenderUtils.getScreen() instanceof QuizScreen quizScreenOld && !quizScreenOld.shouldCloseOnEsc()) || (RenderUtils.getScreen() instanceof VotingScreen votingScreen && votingScreen.requiresSleep)) {
@@ -415,8 +418,8 @@ public class LifeSeriesNetworkHandlerClient implements RegistrableClient {
         LifeSeriesClient.sideTitle = payload.text();
         Minecraft client = Minecraft.getInstance();
         //? if <= 26.2 {
-        //if (client.gui instanceof GuiAccessor hudAccessor) {
-        //?} else {
+        /*if (client.gui instanceof GuiAccessor hudAccessor) {
+        *///?} else {
         if (client.gui.hud instanceof GuiAccessor hudAccessor) {
         //?}
             TextHud.sideTitleRemainTicks = hudAccessor.ls$titleFadeInTicks() + hudAccessor.ls$titleStayTicks() + hudAccessor.ls$titleFadeOutTicks();
@@ -470,8 +473,8 @@ public class LifeSeriesNetworkHandlerClient implements RegistrableClient {
                 responseBuf.writeInt(LifeSeriesNetworkHandlerServer.OLD_PRELOGIN_TRANSACTION_ID);
 
                 //? if <= 1.20 {
-                //return OptionalEventReturn.of(new ServerboundCustomQueryPacket(packet.getTransactionId(), responseBuf));
-                //?} else {
+                /*return OptionalEventReturn.of(new ServerboundCustomQueryPacket(packet.getTransactionId(), responseBuf));
+                *///?} else {
                 CustomQueryPacket answerPayload = new CustomQueryPacket(responseBuf);
                 return OptionalEventReturn.of(new ServerboundCustomQueryAnswerPacket(packet.transactionId(), answerPayload));
                 //?}

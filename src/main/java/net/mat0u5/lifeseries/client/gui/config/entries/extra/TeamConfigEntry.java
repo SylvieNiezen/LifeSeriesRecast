@@ -24,8 +24,8 @@ import java.util.*;
 //? if >= 1.21.9
 import net.minecraft.client.input.*;
 //? if <= 26.1 {
-//import net.minecraft.ChatFormatting;
-//?} else {
+/*import net.minecraft.ChatFormatting;
+*///?} else {
 import net.minecraft.world.scores.TeamColor;
 //?}
 
@@ -40,6 +40,12 @@ public class TeamConfigEntry extends ModifiableListEntry {
     public String defaultTeamColor;
     public String defaultAllowedKill;
     public String defaultGainLifeKill;
+    public Boolean defaultTeam = null;
+    public String resetTeamNum;
+    public String resetTeamName;
+    public String resetTeamColor;
+    public String resetAllowedKill;
+    public String resetGainLifeKill;
     private int maxTextFieldLength = 8192;
 
     protected final EditBox textFieldLives;
@@ -59,6 +65,9 @@ public class TeamConfigEntry extends ModifiableListEntry {
             YELLOW_TIME = Integer.parseInt(args.get(6));
             DEFAULT_TIME = Integer.parseInt(args.get(7));
         }catch(Exception e) {}
+        if (args.size() > 8) {
+            this.defaultTeam = Boolean.parseBoolean(args.get(8));
+        }
         this.defaultTeamNum = livesOrTime(args.get(0));
         this.defaultTeamName = args.get(1);
         this.defaultTeamColor = args.get(2);
@@ -69,6 +78,18 @@ public class TeamConfigEntry extends ModifiableListEntry {
         this.teamColor = defaultTeamColor;
         this.allowedKill = defaultAllowedKill;
         this.gainLifeKill = defaultGainLifeKill;
+        this.resetTeamNum = defaultTeamNum;
+        this.resetTeamName = defaultTeamName;
+        this.resetTeamColor = defaultTeamColor;
+        this.resetAllowedKill = defaultAllowedKill;
+        this.resetGainLifeKill = defaultGainLifeKill;
+        if (args.size() > 13 && isDefaultTeam()) {
+            this.resetTeamNum = livesOrTime(args.get(9));
+            this.resetTeamName = args.get(10);
+            this.resetTeamColor = args.get(11);
+            this.resetAllowedKill = livesOrTime(args.get(12));
+            this.resetGainLifeKill = livesOrTime(args.get(13));
+        }
 
         textFieldLives = new EditBox(textRenderer, 0, 0, isLimitedLife()?45:30, 18, Component.empty());
         textFieldName = new EditBox(textRenderer, 0, 0, 80, 18, Component.empty());
@@ -97,11 +118,13 @@ public class TeamConfigEntry extends ModifiableListEntry {
 
     @Override
     protected void renderMainEntry(GuiGraphicsExtractor context, int x, int y, int width, int height, int mouseX, int mouseY, boolean hovered, float tickDelta) {
-        int field1X = x+40;
-        int field2X = x+80;
-        int field3X = x+170;
-        int field4X = x+260;
-        int field5X = x+320;
+        int resetButtonX = resetButton.getX();
+        int gap = 15;
+        int field5X = resetButtonX - textFieldGainLife.getWidth() - gap;
+        int field4X = field5X - textFieldAllowedKill.getWidth() - gap;
+        int field3X = field4X - textFieldColor.getWidth() - gap;
+        int field2X = field3X - textFieldName.getWidth() - gap;
+        int field1X = field2X - textFieldLives.getWidth() - gap;
         textFieldLives.setY(y+1);
         textFieldName.setY(y+1);
         textFieldColor.setY(y+1);
@@ -114,21 +137,21 @@ public class TeamConfigEntry extends ModifiableListEntry {
         textFieldAllowedKill.setX(field4X);
         textFieldGainLife.setX(field5X);
 
-        //~ renames_26_1_volatile
-        textFieldLives.extractRenderState(context, mouseX, mouseY, tickDelta);
-        textFieldName.extractRenderState(context, mouseX, mouseY, tickDelta);
-        textFieldColor.extractRenderState(context, mouseX, mouseY, tickDelta);
-        textFieldAllowedKill.extractRenderState(context, mouseX, mouseY, tickDelta);
-        textFieldGainLife.extractRenderState(context, mouseX, mouseY, tickDelta);
-        //~ !renames_26_1_volatile
+        //~ renames_26_1_volatile, renames_26_4_volatile
+        textFieldLives.extractRenderState(context);
+        textFieldName.extractRenderState(context);
+        textFieldColor.extractRenderState(context);
+        textFieldAllowedKill.extractRenderState(context);
+        textFieldGainLife.extractRenderState(context);
+        //~ !renames_26_1_volatile, !renames_26_4_volatile
         textFieldLives.setEditable(!isNonEditableLivesTeam());
 
         if (getTeamNum() == null) textFieldLives.setTextColor(TextColors.PASTEL_RED);
         else textFieldLives.setTextColor(TextColors.WHITE);
         var teamColor = getTeamColor();
         //? if <= 26.1 {
-        //if (teamColor == null || teamColor.getColor() == null) {
-        //?} else {
+        /*if (teamColor == null || teamColor.getColor() == null) {
+        *///?} else {
         if (teamColor == null) {
         //?}
             textFieldColor.setTextColor(TextColors.PASTEL_RED);
@@ -137,8 +160,8 @@ public class TeamConfigEntry extends ModifiableListEntry {
         else {
             textFieldColor.setTextColor(TextColors.WHITE);
             //? if <= 26.1 {
-            //textFieldName.setTextColor(TextColors.toArgb(255, teamColor.getColor()));
-            //?} else {
+            /*textFieldName.setTextColor(TextColors.toArgb(255, teamColor.getColor()));
+            *///?} else {
             textFieldName.setTextColor(TextColors.toArgb(255, teamColor.rgb()));
             //?}
         }
@@ -160,11 +183,13 @@ public class TeamConfigEntry extends ModifiableListEntry {
 
     @Override
     public void renderFirstEntryExtras(GuiGraphicsExtractor context, int x, int y, int width, int height, int mouseX, int mouseY, boolean hovered, float tickDelta) {
-        int field1X = x+40;
-        int field2X = x+80;
-        int field3X = x+170;
-        int field4X = x+260;
-        int field5X = x+320;
+        int resetButtonX = resetButton.getX();
+        int gap = 15;
+        int field5X = resetButtonX - textFieldGainLife.getWidth() - gap;
+        int field4X = field5X - textFieldAllowedKill.getWidth() - gap;
+        int field3X = field4X - textFieldColor.getWidth() - gap;
+        int field2X = field3X - textFieldName.getWidth() - gap;
+        int field1X = field2X - textFieldLives.getWidth() - gap;
         int field1CenterX = field1X + 15;
         int field2CenterX = field2X + 30;
         int field3CenterX = field3X + 30;
@@ -210,8 +235,8 @@ public class TeamConfigEntry extends ModifiableListEntry {
             }
             if (hoverText != null) {
                 //? if <= 1.21.5 {
-                //context.renderTooltip(textRenderer, textRenderer.split(hoverText, 210), DefaultTooltipPositioner.INSTANCE, mouseX, mouseY);
-                 //?} else {
+                /*context.renderTooltip(textRenderer, textRenderer.split(hoverText, 210), DefaultTooltipPositioner.INSTANCE, mouseX, mouseY);
+                 *///?} else {
                 context.setTooltipForNextFrame(textRenderer, textRenderer.split(hoverText, 210), DefaultTooltipPositioner.INSTANCE, mouseX, mouseY, false);
                 //?}
             }
@@ -227,6 +252,7 @@ public class TeamConfigEntry extends ModifiableListEntry {
     }
 
     public boolean isDefaultTeam() {
+        if (defaultTeam != null) return defaultTeam;
         String parsed = parseDefaultTeamNum();
         return Objects.equals(parsed, "0") || Objects.equals(parsed, "1") || Objects.equals(parsed, "2") || Objects.equals(parsed, "3") || Objects.equals(parsed, "4");
     }
@@ -399,7 +425,7 @@ public class TeamConfigEntry extends ModifiableListEntry {
         for (int i : getSisterTeamNums()) {
             if (i > max) max = i;
         }
-        TeamConfigEntry newEntry = new TeamConfigEntry(LifeSeriesConfigGuiClient.copyWithKey(inboundGuiEntry, "dynamic_teams_"+ UUID.randomUUID()), List.of(String.valueOf(max+(isLimitedLife()?8*3600:1)), "New Team", "white", "", "", String.valueOf(RED_TIME), String.valueOf(YELLOW_TIME), String.valueOf(DEFAULT_TIME)));
+        TeamConfigEntry newEntry = new TeamConfigEntry(LifeSeriesConfigGuiClient.copyWithKey(inboundGuiEntry, "dynamic_teams_"+ UUID.randomUUID()), List.of(String.valueOf(max+(isLimitedLife()?8*3600:1)), "New Team", "white", "", "", String.valueOf(RED_TIME), String.valueOf(YELLOW_TIME), String.valueOf(DEFAULT_TIME), "false"));
         newEntry.defaultTeamNum = "";
         return newEntry;
     }
@@ -443,7 +469,10 @@ public class TeamConfigEntry extends ModifiableListEntry {
                 }
             }
             else {
-                Integer defaultTeamNum =  defaultTeamNums.get(4);
+                Integer defaultTeamNum = null;
+                if (!defaultTeamNums.isEmpty()) {
+                    defaultTeamNum = defaultTeamNums.get(Collections.max(defaultTeamNums.keySet()));
+                }
                 if (defaultTeamNum != null && currentTeamNum <= defaultTeamNum) {
                     setError("Team boundary must be greater than the default teams.");
                     return;
@@ -456,11 +485,11 @@ public class TeamConfigEntry extends ModifiableListEntry {
 
     @Override
     public void resetToDefault() {
-        textFieldLives.setValue(defaultTeamNum);
-        textFieldName.setValue(defaultTeamName);
-        textFieldColor.setValue(defaultTeamColor);
-        textFieldAllowedKill.setValue(defaultAllowedKill);
-        textFieldGainLife.setValue(defaultGainLifeKill);
+        textFieldLives.setValue(resetTeamNum);
+        textFieldName.setValue(resetTeamName);
+        textFieldColor.setValue(resetTeamColor);
+        textFieldAllowedKill.setValue(resetAllowedKill);
+        textFieldGainLife.setValue(resetGainLifeKill);
     }
 
     @Override
@@ -475,7 +504,12 @@ public class TeamConfigEntry extends ModifiableListEntry {
 
     @Override
     public boolean canReset() {
-        return isModified();
+        if (!Objects.equals(textFieldLives.getValue(), resetTeamNum)) return true;
+        if (!Objects.equals(textFieldName.getValue(), resetTeamName)) return true;
+        if (!Objects.equals(textFieldColor.getValue(), resetTeamColor)) return true;
+        if (!Objects.equals(textFieldAllowedKill.getValue(), resetAllowedKill)) return true;
+        if (!Objects.equals(textFieldGainLife.getValue(), resetGainLifeKill)) return true;
+        return false;
     }
 
     @Override

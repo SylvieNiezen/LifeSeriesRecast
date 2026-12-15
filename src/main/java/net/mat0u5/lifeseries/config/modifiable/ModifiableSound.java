@@ -5,24 +5,31 @@ import net.mat0u5.lifeseries.utils.other.IdentifierHelper;
 import net.mat0u5.lifeseries.utils.player.PlayerUtils;
 import net.minecraft.core.Holder;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.Collection;
 import java.util.Locale;
+import java.util.Optional;
 
 import static net.mat0u5.lifeseries.LifeSeries.currentSeason;
 
 public enum ModifiableSound {
-	ADVANCEDDEATH_ANVIL(SoundEvents.ANVIL_PLACE)
+	//~ if >= 26.4 'SoundEvents.ANVIL_PLACE' -> 'SoundEvents.ANVIL.placeSound().orElseThrow()' {
+	ADVANCEDDEATH_ANVIL(SoundEvents.ANVIL.placeSound().orElseThrow())
+	//~}
 	,ADVANCEDDEATH_WITHER(SoundEvents.WITHER_SHOOT)
 	,DEATH_FINAL(SoundEvents.LIGHTNING_BOLT_THUNDER)
 	,LIVES_ROLL(SoundEvents.UI_BUTTON_CLICK)
 	,LIVES_ROLL_ASSIGN(SoundEvents.END_PORTAL_SPAWN)
 	,LIVES_RECEIVE(SoundEvents.AMETHYST_BLOCK_CHIME)
+	,SPREAD_PLAYERS_DISTRIBUTE(SoundEvents.ENDERMAN_TELEPORT)
 
 	,BOOGEYMAN_CURE(IdentifierHelper.lifeseries("lastlife_boogeyman_cure"))
 	,BOOGEYMAN_FAIL(IdentifierHelper.lifeseries("lastlife_boogeyman_fail"))
@@ -43,7 +50,6 @@ public enum ModifiableSound {
 	,DOUBLELIFE_SOULMATE_ROLL_3(Seasons.DOUBLE_LIFE, SoundEvents.UI_BUTTON_CLICK)
 	,DOUBLELIFE_SOULMATE_ROLL_2(Seasons.DOUBLE_LIFE, SoundEvents.UI_BUTTON_CLICK)
 	,DOUBLELIFE_SOULMATE_ROLL_1(Seasons.DOUBLE_LIFE, SoundEvents.UI_BUTTON_CLICK)
-	,DOUBLELIFE_DISTRIBUTE(Seasons.DOUBLE_LIFE, SoundEvents.ENDERMAN_TELEPORT)
 
 	,SECRETLIFE_TASK_SUCCEED(Seasons.SECRET_LIFE, IdentifierHelper.lifeseries("secretlife_task_succeed"))
 	,SECRETLIFE_TASK_FAIL(Seasons.SECRET_LIFE, IdentifierHelper.lifeseries("secretlife_task_fail"))
@@ -57,8 +63,8 @@ public enum ModifiableSound {
 	,SECRETLIFE_TASK(Seasons.SECRET_LIFE, IdentifierHelper.lifeseries("secretlife_task"))
 	,SECRETLIFE_ITEM_SPAWN(Seasons.SECRET_LIFE, SoundEvents.ITEM_PICKUP)
 	//? if < 1.21 {
-	//,SECRETLIFE_ITEM_SPAWN_START(Seasons.SECRET_LIFE, SoundEvents.ITEM_FRAME_REMOVE_ITEM)
-	//?} else {
+	/*,SECRETLIFE_ITEM_SPAWN_START(Seasons.SECRET_LIFE, SoundEvents.ITEM_FRAME_REMOVE_ITEM)
+	*///?} else {
 	,SECRETLIFE_ITEM_SPAWN_START(Seasons.SECRET_LIFE, SoundEvents.TRIAL_SPAWNER_EJECT_ITEM)
 	//?}
 
@@ -86,8 +92,8 @@ public enum ModifiableSound {
 	,WILDLIFE_TIME_SPEED_UP(Seasons.WILD_LIFE, IdentifierHelper.lifeseries("wildlife_time_speed_up"))
 	,WILDLIFE_TRIVIA_CURSE(Seasons.WILD_LIFE, SoundEvents.ELDER_GUARDIAN_CURSE)
 	//? if <= 1.21 {
-	//,WILDLIFE_SUPERPOWERS_ASTRAL_START(Seasons.WILD_LIFE, SoundEvents.EVOKER_PREPARE_ATTACK)
-	//?} else {
+	/*,WILDLIFE_SUPERPOWERS_ASTRAL_START(Seasons.WILD_LIFE, SoundEvents.EVOKER_PREPARE_ATTACK)
+	*///?} else {
 	,WILDLIFE_SUPERPOWERS_ASTRAL_START(Seasons.WILD_LIFE, SoundEvents.TRIAL_SPAWNER_OMINOUS_ACTIVATE)
 	//?}
 	,WILDLIFE_SUPERPOWERS_ASTRAL_END(Seasons.WILD_LIFE, SoundEvents.EVOKER_DEATH)
@@ -124,6 +130,15 @@ public enum ModifiableSound {
 	,WILDLIFE_SUPERPOWERS_TELEPORTATION(Seasons.WILD_LIFE, SoundEvents.PLAYER_TELEPORT)
 	//?}
 	,WILDLIFE_TRIVIA_SNAIL_TRANSFORM(Seasons.WILD_LIFE, SoundEvents.GENERIC_EXPLODE)
+	,WILDLIFE_SNAIL_ATTACK(Seasons.WILD_LIFE, IdentifierHelper.lifeseries("wildlife_snail_attack"))
+	,WILDLIFE_SNAIL_BURN(Seasons.WILD_LIFE, IdentifierHelper.lifeseries("wildlife_snail_burn"))
+	,WILDLIFE_SNAIL_DROWN(Seasons.WILD_LIFE, IdentifierHelper.lifeseries("wildlife_snail_drown"))
+	,WILDLIFE_SNAIL_FALL(Seasons.WILD_LIFE, IdentifierHelper.lifeseries("wildlife_snail_fall"))
+	,WILDLIFE_SNAIL_FLY(Seasons.WILD_LIFE, IdentifierHelper.lifeseries("wildlife_snail_fly"))
+	,WILDLIFE_SNAIL_LAVA(Seasons.WILD_LIFE, IdentifierHelper.lifeseries("wildlife_snail_lava"))
+	,WILDLIFE_SNAIL_THROW(Seasons.WILD_LIFE, IdentifierHelper.lifeseries("wildlife_snail_throw"))
+	,WILDLIFE_SNAIL_PROPELLER(Seasons.WILD_LIFE, IdentifierHelper.lifeseries("wildlife_snail_propeller"))
+	,WILDLIFE_SNAIL_WALK(Seasons.WILD_LIFE, IdentifierHelper.lifeseries("wildlife_snail_walk"))
 
 	,PASTLIFE_SOCIETY(Seasons.PAST_LIFE, IdentifierHelper.lifeseries("pastlife_society"))
 	,PASTLIFE_SOCIETY_END_MEMBER(Seasons.PAST_LIFE, IdentifierHelper.lifeseries("pastlife_society_end_member"))
@@ -142,6 +157,8 @@ public enum ModifiableSound {
 	,NICELIFE_RED_WINTER(Seasons.NICE_LIFE, IdentifierHelper.lifeseries("nicelife_red_winter"))
 	,NICELIFE_SANTABOT_INTRODUCTION_LONG(Seasons.NICE_LIFE, IdentifierHelper.lifeseries("nicelife_santabot_introduction_long"))
 	,NICELIFE_SANTABOT_INTRODUCTION_SHORT(Seasons.NICE_LIFE, IdentifierHelper.lifeseries("nicelife_santabot_introduction_short"))
+	,NICELIFE_SANTABOT_CORRECT(Seasons.NICE_LIFE, IdentifierHelper.lifeseries("nicelife_santabot_correct"))
+	,NICELIFE_SANTABOT_INCORRECT(Seasons.NICE_LIFE, IdentifierHelper.lifeseries("nicelife_santabot_incorrect"))
 	,NICELIFE_SANTABOT_INCORRECT_ALL_WRONG(Seasons.NICE_LIFE, IdentifierHelper.lifeseries("nicelife_santabot_incorrect_all_wrong"))
 	,NICELIFE_VOTE_RESULT(Seasons.NICE_LIFE, IdentifierHelper.lifeseries("nicelife_vote_result"))
 	,NICELIFE_NAUGHTYLIST(Seasons.NICE_LIFE, IdentifierHelper.lifeseries("nicelife_naughtylist"))
@@ -162,14 +179,30 @@ public enum ModifiableSound {
 	final Seasons requiredSeason;
 	final String defaultSoundId;
 	String cachedSoundId;
-	SoundEvent cachedSound;
+	OptionalSoundEvent cachedSound = null;
+
+	public static class OptionalSoundEvent {
+		final Optional<SoundEvent> soundEvent;
+
+		private OptionalSoundEvent(Optional<SoundEvent> soundEvent) {
+			this.soundEvent = soundEvent;
+		}
+
+		public static OptionalSoundEvent empty() {
+			return new OptionalSoundEvent(Optional.empty());
+		}
+
+		public static OptionalSoundEvent of(SoundEvent soundEvent) {
+			return new OptionalSoundEvent(Optional.of(soundEvent));
+		}
+
+		public Optional<SoundEvent> get() {
+			return soundEvent;
+		}
+	}
 
 	ModifiableSound(Identifier sound) {
 		this(null, SoundEvent.createVariableRangeEvent(sound));
-	}
-
-	ModifiableSound(Holder.Reference<SoundEvent> soundRef) {
-		this(null, soundRef.value());
 	}
 
 	ModifiableSound(SoundEvent sound) {
@@ -180,9 +213,14 @@ public enum ModifiableSound {
 		this(season, SoundEvent.createVariableRangeEvent(sound));
 	}
 
-	ModifiableSound(Seasons season, Holder.Reference<SoundEvent> soundRef) {
+//~ if >= 26.4 'Holder.Reference<SoundEvent>' -> 'Holder<SoundEvent>' {
+	ModifiableSound(Holder<SoundEvent> soundRef) {
+		this(null, soundRef.value());
+	}
+	ModifiableSound(Seasons season, Holder<SoundEvent> soundRef) {
 		this(season, soundRef.value());
 	}
+//~}
 
 	ModifiableSound(Seasons season, SoundEvent sound) {
 		this.requiredSeason = season;
@@ -192,43 +230,84 @@ public enum ModifiableSound {
 		//~}
 		this.defaultSoundId = soundId;
 		this.cachedSoundId = soundId;
-		this.cachedSound = sound;
+		this.cachedSound = OptionalSoundEvent.of(sound);
 	}
 
-	public SoundEvent get() {
+	public Optional<SoundEvent> get() {
 		return ModifiableSoundManager.get(this);
 	}
 
+	public String getDefaultSoundId() {
+		return defaultSoundId;
+	}
+
+	public String getCurrentSoundId() {
+		if (!ModifiableSoundManager.isRegistered(this)) return defaultSoundId;
+		Optional<SoundEvent> opt = get();
+		if (opt.isEmpty()) return defaultSoundId;
+		//~ if >= 1.21.2 '.getLocation()' -> '.location()' {
+		return opt.get().location().toString();
+		//~}
+	}
+
 	public void broadcast() {
-		PlayerUtils.playSoundToPlayers(PlayerUtils.getAllPlayers(), this.get());
+		Optional<SoundEvent> soundEventOptional = this.get();
+		if (soundEventOptional.isEmpty()) return;
+		PlayerUtils.playSoundToPlayers(PlayerUtils.getAllPlayers(), soundEventOptional.get());
 	}
 
 	public void broadcast(float volume, float pitch) {
-		PlayerUtils.playSoundToPlayers(PlayerUtils.getAllPlayers(), this.get(), volume, pitch);
+		Optional<SoundEvent> soundEventOptional = this.get();
+		if (soundEventOptional.isEmpty()) return;
+		PlayerUtils.playSoundToPlayers(PlayerUtils.getAllPlayers(), soundEventOptional.get(), volume, pitch);
 	}
 
 	public void play(ServerPlayer player) {
-		PlayerUtils.playSoundToPlayer(player, this.get());
+		Optional<SoundEvent> soundEventOptional = this.get();
+		if (soundEventOptional.isEmpty()) return;
+		PlayerUtils.playSoundToPlayer(player, soundEventOptional.get());
 	}
 
 	public void play(ServerPlayer player, float volume, float pitch) {
-		PlayerUtils.playSoundToPlayer(player, this.get(), volume, pitch);
+		Optional<SoundEvent> soundEventOptional = this.get();
+		if (soundEventOptional.isEmpty()) return;
+		PlayerUtils.playSoundToPlayer(player, soundEventOptional.get(), volume, pitch);
 	}
 
 	public void play(Collection<ServerPlayer> players) {
-		PlayerUtils.playSoundToPlayers(players, this.get());
+		Optional<SoundEvent> soundEventOptional = this.get();
+		if (soundEventOptional.isEmpty()) return;
+		PlayerUtils.playSoundToPlayers(players, soundEventOptional.get());
 	}
 
 	public void play(Collection<ServerPlayer> players, float volume, float pitch) {
-		PlayerUtils.playSoundToPlayers(players, this.get(), volume, pitch);
+		Optional<SoundEvent> soundEventOptional = this.get();
+		if (soundEventOptional.isEmpty()) return;
+		PlayerUtils.playSoundToPlayers(players, soundEventOptional.get(), volume, pitch);
 	}
 
 	public void playWithSource(Entity source, SoundSource soundCategory, float volume, float pitch) {
-		PlayerUtils.playSoundWithSourceToPlayers(source, this.get(), soundCategory, volume, pitch);
+		Optional<SoundEvent> soundEventOptional = this.get();
+		if (soundEventOptional.isEmpty()) return;
+		PlayerUtils.playSoundWithSourceToPlayers(source, soundEventOptional.get(), soundCategory, volume, pitch);
 	}
 
 	public void playWithSource(Collection<ServerPlayer> players, Entity source, SoundSource soundCategory, float volume, float pitch) {
-		PlayerUtils.playSoundWithSourceToPlayers(players, source, this.get(), soundCategory, volume, pitch);
+		Optional<SoundEvent> soundEventOptional = this.get();
+		if (soundEventOptional.isEmpty()) return;
+		PlayerUtils.playSoundWithSourceToPlayers(players, source, soundEventOptional.get(), soundCategory, volume, pitch);
+	}
+
+	public void playFromWorld(ServerLevel world, final double x, final double y, final double z, final SoundSource source, final float volume, final float pitch) {
+		Optional<SoundEvent> soundEventOptional = this.get();
+		if (soundEventOptional.isEmpty()) return;
+		world.playSound(null, x, y, z, soundEventOptional.get(), source, volume, pitch);
+	}
+
+	public void playFromEntity(Entity entity, final float volume, final float pitch) {
+		Optional<SoundEvent> soundEventOptional = this.get();
+		if (soundEventOptional.isEmpty()) return;
+		entity.playSound(soundEventOptional.get(), volume, pitch);
 	}
 
 	public static void registerAllSounds() {

@@ -76,7 +76,10 @@ public class ProfileManager {
     }
 
     public static CompletableFuture<Boolean> modifyProfile(ServerPlayer player, ProfileChange skinChange, ProfileChange usernameChange) {
-        return CompletableFuture.supplyAsync(() -> {
+        CompletableFuture<Property> fetchedSkin = skinChange.type == ProfileChangeType.SET
+                ? CompletableFuture.supplyAsync(() -> fetchSkinFromUsername(skinChange.info))
+                : CompletableFuture.completedFuture(null);
+        return fetchedSkin.thenApplyAsync(skin -> {
             try {
                 if (!originalSkins.containsKey(player.getUUID())) {
                     Property originalSkin = getSkinProperty(player.getGameProfile());
@@ -91,7 +94,7 @@ public class ProfileManager {
                     targetSkin = originalSkins.get(player.getUUID());
                 }
                 if (skinChange.type == ProfileChangeType.SET) {
-                    targetSkin = fetchSkinFromUsername(skinChange.info);
+                    targetSkin = skin;
                 }
 
                 Tuple<Boolean, Boolean> changed = setProfile(player, skinChange, usernameChange, targetSkin);
@@ -113,7 +116,7 @@ public class ProfileManager {
                 e.printStackTrace();
                 return false;
             }
-        });
+        }, server);
     }
 
     private static Tuple<Boolean, Boolean> setProfile(ServerPlayer player, ProfileChange skinChange, ProfileChange usernameChange, Property targetSkin) {
@@ -255,8 +258,8 @@ public class ProfileManager {
         /*player.connection.send(new ClientboundRespawnPacket(
                         new CommonPlayerSpawnInfo(
                                 //? if <= 1.20.3 {
-                                //level.dimensionTypeId(),
-                                //?} else {
+                                /^level.dimensionTypeId(),
+                                ^///?} else {
                                 level.dimensionTypeRegistration(),
                                 //?}
                                 level.dimension(),
@@ -276,14 +279,17 @@ public class ProfileManager {
                 new CommonPlayerSpawnInfo(
                         level.dimensionTypeRegistration(),
                         level.dimension(),
-                        BiomeManager.obfuscateSeed(level.getSeed()),
+                        //? if <= 26.3 {
+                        /*BiomeManager.obfuscateSeed(level.getSeed()),
+                        *///?}
                         player.gameMode.getGameModeForPlayer(),
                         //? if <= 26.2 {
-                        //player.gameMode.getPreviousGameModeForPlayer(),
-                        //?} else {
+                        /*player.gameMode.getPreviousGameModeForPlayer(),
+                        *///?} else {
                         Optional.ofNullable(player.gameMode.getPreviousGameModeForPlayer()),
                         //?}
-                        level.isDebug(),
+                        //? if <= 26.3
+                        //level.isDebug(),
                         level.isFlat(),
                         player.getLastDeathLocation(),
                         player.getPortalCooldown(),
@@ -312,16 +318,16 @@ public class ProfileManager {
 
     private static void restorePlayerState(ServerPlayer player, ServerLevel level, PlayerList playerList) {
         //? if <= 1.21 {
-        //player.connection.send(new ClientboundPlayerPositionPacket(player.getX(), player.getY(), player.getZ(), player.getYRot(), player.getXRot(), Collections.emptySet(), 0));
-        //?} else {
+        /*player.connection.send(new ClientboundPlayerPositionPacket(player.getX(), player.getY(), player.getZ(), player.getYRot(), player.getXRot(), Collections.emptySet(), 0));
+        *///?} else {
         player.connection.send(new ClientboundPlayerPositionPacket(0, PositionMoveRotation.of(player), Collections.emptySet()));
         //?}
 
         //? if <= 1.21 {
-        //player.connection.send(new ClientboundSetCarriedItemPacket(player.getInventory().selected));
-        //?} else if <= 1.21.4 {
-        //player.connection.send(new ClientboundSetCursorItemPacket(player.getInventory().getSelected()));
-        //?} else {
+        /*player.connection.send(new ClientboundSetCarriedItemPacket(player.getInventory().selected));
+        *///?} else if <= 1.21.4 {
+        /*player.connection.send(new ClientboundSetCursorItemPacket(player.getInventory().getSelected()));
+        *///?} else {
         player.connection.send(new ClientboundSetCursorItemPacket(player.getInventory().getSelectedItem()));
         //?}
 
@@ -333,8 +339,8 @@ public class ProfileManager {
 
         for (MobEffectInstance effect : player.getActiveEffects()) {
             //? if <= 1.20.3 {
-            //player.connection.send(new ClientboundUpdateMobEffectPacket(player.getId(), effect));
-            //?} else {
+            /*player.connection.send(new ClientboundUpdateMobEffectPacket(player.getId(), effect));
+            *///?} else {
             player.connection.send(new ClientboundUpdateMobEffectPacket(player.getId(), effect, false));
             //?}
         }

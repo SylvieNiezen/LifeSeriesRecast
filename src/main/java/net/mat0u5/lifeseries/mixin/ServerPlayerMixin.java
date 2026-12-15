@@ -11,6 +11,7 @@ import net.mat0u5.lifeseries.seasons.season.doublelife.DoubleLife;
 import net.mat0u5.lifeseries.seasons.season.nicelife.NiceLifeTriviaManager;
 import net.mat0u5.lifeseries.seasons.util.WatcherManager;
 import net.mat0u5.lifeseries.utils.interfaces.IPlayer;
+import net.mat0u5.lifeseries.utils.other.OtherUtils;
 import net.mat0u5.lifeseries.utils.other.TaskScheduler;
 import net.mat0u5.lifeseries.utils.player.NicknameManager;
 import net.minecraft.core.BlockPos;
@@ -75,6 +76,13 @@ public class ServerPlayerMixin implements IPlayer {
     @Inject(method = "onEffectUpdated", at = @At("TAIL"))
     private void onStatusEffectUpgraded(MobEffectInstance effect, boolean reapplyEffect, Entity source, CallbackInfo ci) {
         ls$onUpdatedEffects(effect, true);
+    }
+
+    @Inject(method = "readAdditionalSaveData", at = @At("TAIL"))
+    private void keepProfileUUID(CallbackInfo ci) {
+        // Get the UUID from the profile itself, because sub-ins can store the incorrect id.
+        ServerPlayer player = ls$get();
+        player.setUUID(OtherUtils.profileId(player.getGameProfile()));
     }
 
 
@@ -168,16 +176,16 @@ public class ServerPlayerMixin implements IPlayer {
     @Unique @Override
     public void ls$hurt(DamageSource source, float amount) {
         //? if <= 1.21 {
-        //ls$get().hurt(source, amount);
-        //?} else {
+        /*ls$get().hurt(source, amount);
+        *///?} else {
         ls$get().hurtServer(ls$getServerLevel(), source, amount);
          //?}
     }
     @Unique @Override
     public void ls$hurt(ServerLevel level, DamageSource source, float amount) {
         //? if <= 1.21 {
-        //ls$get().hurt(source, amount);
-        //?} else {
+        /*ls$get().hurt(source, amount);
+        *///?} else {
         ls$get().hurtServer(level, source, amount);
          //?}
     }
@@ -185,8 +193,8 @@ public class ServerPlayerMixin implements IPlayer {
     @Unique @Override
     public ServerLevel ls$getServerLevel() {
         //? if <= 1.21.5 {
-        //return ls$get().serverLevel();
-        //?} else {
+        /*return ls$get().serverLevel();
+        *///?} else {
         return ls$get().level();
          //?}
     }
@@ -195,8 +203,8 @@ public class ServerPlayerMixin implements IPlayer {
     public void ls$playNotifySound(SoundEvent sound, SoundSource soundSource, float volume, float pitch) {
         ServerPlayer self = ls$get();
         //? if <= 1.21.9 {
-        //self.playNotifySound(sound, soundSource, volume, pitch);
-        //?} else {
+        /*self.playNotifySound(sound, soundSource, volume, pitch);
+        *///?} else {
         self.connection
                 .send(
                         new ClientboundSoundPacket(
@@ -221,8 +229,8 @@ public class ServerPlayerMixin implements IPlayer {
 
     @Inject(method = "startSleepInBed", at = @At("HEAD"), cancellable = true)
     //? if <= 26.2 {
-    //private void cancelStartSleep(BlockPos blockPos, CallbackInfoReturnable<Either<Player.BedSleepingProblem, Unit>> cir) {
-    //?} else {
+    /*private void cancelStartSleep(BlockPos blockPos, CallbackInfoReturnable<Either<Player.BedSleepingProblem, Unit>> cir) {
+    *///?} else {
     private void cancelStartSleep(AbstractBedBlock bedBlock, BlockState bedBlockState, BedRule rule, BlockPos pos, CallbackInfoReturnable<Either<Player.BedSleepingProblem, Unit>> cir) {
     //?}
         if (LifeSeries.isLogicalNonDisabled() && LifeSeries.isSeason(Seasons.NICE_LIFE)) {

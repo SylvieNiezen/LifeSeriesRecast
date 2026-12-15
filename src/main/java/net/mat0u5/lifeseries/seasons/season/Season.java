@@ -3,6 +3,7 @@ package net.mat0u5.lifeseries.seasons.season;
 import net.mat0u5.lifeseries.LifeSeries;
 import net.mat0u5.lifeseries.command.manager.CustomCommand;
 import net.mat0u5.lifeseries.config.SeasonConfig;
+import net.mat0u5.lifeseries.config.modifiable.ModifiableSound;
 import net.mat0u5.lifeseries.config.modifiable.ModifiableSoundManager;
 import net.mat0u5.lifeseries.config.modifiable.ModifiableText;
 import net.mat0u5.lifeseries.config.modifiable.ModifiableTextManager;
@@ -21,6 +22,7 @@ import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.superpow
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.superpowers.superpower.CreakingPower;
 import net.mat0u5.lifeseries.seasons.secretsociety.SecretSociety;
 import net.mat0u5.lifeseries.seasons.session.Session;
+import net.mat0u5.lifeseries.seasons.session.SessionAction;
 import net.mat0u5.lifeseries.seasons.session.SessionStatus;
 import net.mat0u5.lifeseries.seasons.session.SessionTranscript;
 import net.mat0u5.lifeseries.seasons.subin.SubInManager;
@@ -37,6 +39,7 @@ import net.mat0u5.matlib.config.entry.ConfigRef;
 import net.mat0u5.matlib.events.EventResult;
 import net.mat0u5.matlib.events.server.ServerEntityEvents;
 import net.mat0u5.matlib.events.server.ServerPlayerEvents;
+import net.mat0u5.matlib.utils.other.TextUtils;
 import net.mat0u5.matlib.utils.other.Time;
 import net.mat0u5.matlib.utils.player.PermissionManager;
 import net.mat0u5.matlib.utils.player.PlayerReference;
@@ -69,6 +72,7 @@ import net.minecraft.world.item.SpawnEggItem;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.border.BorderStatus;
+import net.minecraft.world.level.border.WorldBorder;
 import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
@@ -88,8 +92,8 @@ import static net.mat0u5.matlib.MatLib.server;
 //? if > 1.20
 import net.minecraft.world.scores.DisplaySlot;
 //? if <= 26.1 {
-//import net.minecraft.ChatFormatting;
- //?} else {
+/*import net.minecraft.ChatFormatting;
+ *///?} else {
 import net.minecraft.world.scores.TeamColor;
 //?}
 
@@ -132,6 +136,8 @@ public abstract class Season {
     public static boolean ONLY_LOSE_HUNGER_IN_SESSION = false;
     public static ConfigRef<Boolean> ONLY_ADVANCE_TIME_IN_SESSION = ConfigRef.of(() -> seasonConfig.ONLY_ADVANCE_TIME_IN_SESSION);
     public static ConfigRef<Boolean> DISABLE_MINIMAL_ARMOR_PACK = ConfigRef.of(() -> LifeSeries.seasonConfig.DISABLE_MINIMAL_ARMOR_PACK);
+    public final ConfigRef<Boolean> ENABLE_START_TELEPORT = ConfigRef.of(() -> LifeSeries.seasonConfig.ENABLE_START_TELEPORT);
+    public static final String SCOREBOARD_RANDOMLY_TELEPORTED = "RandomlyTeleported";
 
     public BoogeymanManager boogeymanManager = createBoogeymanManager();
     public SecretSociety secretSociety = createSecretSociety();
@@ -201,6 +207,7 @@ public abstract class Season {
     }
     public void switchOutOfSeason(Seasons changedTo) {
         AdvancedDeathsManager.resetQueuedDeaths();
+        ScoreboardUtils.removeObjective(SCOREBOARD_RANDOMLY_TELEPORTED);
     }
 
     public void reloadStart() {
@@ -367,6 +374,7 @@ public abstract class Season {
 
     public void createScoreboards() {
         ScoreboardUtils.createObjective("HP", "§c❤", ObjectiveCriteria.HEALTH);
+        ScoreboardUtils.createObjective(SCOREBOARD_RANDOMLY_TELEPORTED);
         WatcherManager.createScoreboards();
         livesManager.createScoreboards();
         DatapackIntegration.createScoreboards();
@@ -440,8 +448,8 @@ public abstract class Season {
         if (doDrop && keepInventory) {
             for (ItemStack item : PlayerUtils.getPlayerInventory(player)) {
                 //? if <= 1.21 {
-                //player.spawnAtLocation(item);
-                //?} else
+                /*player.spawnAtLocation(item);
+                *///?} else
                 player.spawnAtLocation(((IPlayer) player).ls$getServerLevel(), item);
             }
             player.getInventory().clearContent();
@@ -517,6 +525,50 @@ public abstract class Season {
         boogeymanManager.addSessionActions();
         secretSociety.addSessionActions();
         livesManager.addSessionActions();
+        if (ENABLE_START_TELEPORT.get()) {
+            currentSession.addSessionAction(new SessionAction(Time.ticks(5), ModifiableText.SESSION_ACTION_RANDOM_TP.getString()) {
+                @Override
+                public void trigger() {
+                    distributePlayers();
+                }
+            });
+        }
+    }
+
+    public List<ServerPlayer> getPlayersForDistribution() {
+        List<ServerPlayer> players = PlayerUtils.getAllFunctioningPlayers();
+        players.removeIf(Season::wasRandomlyTeleported);
+        return players;
+    }
+
+    public static boolean wasRandomlyTeleported(ServerPlayer player) {
+        Integer score = ScoreboardUtils.getScore(player, SCOREBOARD_RANDOMLY_TELEPORTED);
+        return score != null && score > 0;
+    }
+
+    public void distributePlayers() {
+        if (!ENABLE_START_TELEPORT.get()) return;
+        if (server == null) return;
+        List<ServerPlayer> players = getPlayersForDistribution();
+        if (players.isEmpty()) return;
+        ModifiableSound.SPREAD_PLAYERS_DISTRIBUTE.play(players);
+
+        for (ServerPlayer player : PlayerUtils.getAllFunctioningPlayers()) {
+            player.removeTag("tempTeleport");
+        }
+
+        for (ServerPlayer player : players) {
+            player.addTag("tempTeleport");
+            ScoreboardUtils.setScore(player, SCOREBOARD_RANDOMLY_TELEPORTED, 1);
+            ((IPlayer) player).ls$message(ModifiableText.SPREAD_PLAYERS_TELEPORT.get());
+        }
+        WorldBorder border = server.overworld().getWorldBorder();
+        OtherUtils.executeCommand(TextUtils.formatString("spreadplayers {} {} 0 {} false @a[tag=tempTeleport]", border.getCenterX(), border.getCenterZ(), (int)(border.getSize()/2)));
+        PlayerUtils.broadcastMessageToAdmins(ModifiableText.SPREAD_PLAYERS_TELEPORT_SUCCESS.get());
+
+        for (ServerPlayer player : PlayerUtils.getAllFunctioningPlayers()) {
+            player.removeTag("tempTeleport");
+        }
     }
 
     public void checkAdvanceTime() {
@@ -556,15 +608,15 @@ public abstract class Season {
     public void onPlayerDiedNaturally(ServerPlayer player, DamageSource source) {
         if (source.getEntity() instanceof TamableAnimal tamableAnimal) {
             //? if <= 1.21.4 {
-            //ServerPlayer owner = PlayerUtils.getPlayer(tamableAnimal.getOwnerUUID());
-            //?} else {
+            /*ServerPlayer owner = PlayerUtils.getPlayer(tamableAnimal.getOwnerUUID());
+            *///?} else {
             ServerPlayer owner = null;
             if (tamableAnimal.getOwnerReference() != null) owner = PlayerUtils.getPlayer(tamableAnimal.getOwnerReference().getUUID());
             //?}
             if (owner != null) {
                 //? if <= 1.21.2 {
-                //owner.awardKillScore(player, 1, source);
-                //?} else {
+                /*owner.awardKillScore(player, 1, source);
+                *///?} else {
                 owner.awardKillScore(player, source);
                 //?}
             }
@@ -606,8 +658,8 @@ public abstract class Season {
         }
 
         //? if <= 1.21.2 {
-        //killer.awardKillScore(victim, 1, killer.damageSources().playerAttack(killer));
-        //?} else {
+        /*killer.awardKillScore(victim, 1, killer.damageSources().playerAttack(killer));
+        *///?} else {
         killer.awardKillScore(victim, killer.damageSources().playerAttack(killer));
         //?}
 
@@ -707,8 +759,8 @@ public abstract class Season {
             if (entity instanceof WitherSkeleton && rnd.nextDouble() <= ADDITIONAL_WITHER_SKULL_RATE.get()) {
                 ItemStack skullItem = Items.WITHER_SKELETON_SKULL.getDefaultInstance();
                 //? if <=1.21 {
-                //entity.spawnAtLocation(skullItem);
-                //?} else
+                /*entity.spawnAtLocation(skullItem);
+                *///?} else
                 entity.spawnAtLocation((ServerLevel) entity.level(), skullItem);
                 return EventResult.DENY;
             }
@@ -727,8 +779,8 @@ public abstract class Season {
         if (entity instanceof Snail) return;
         if (entity instanceof TriviaBot) return;
         //? if <= 1.21.11 {
-        //if (entity.getTags().contains("notNatural") && onlyNatural) return;
-        //?} else {
+        /*if (entity.getTags().contains("notNatural") && onlyNatural) return;
+        *///?} else {
         if (entity.entityTags().contains("notNatural") && onlyNatural) return;
         //?}
 
@@ -747,8 +799,8 @@ public abstract class Season {
 
         if (Math.random() <= chance) {
             //? if <=1.21 {
-            //entity.spawnAtLocation(spawnEggItem);
-            //?} else
+            /*entity.spawnAtLocation(spawnEggItem);
+            *///?} else
             entity.spawnAtLocation((ServerLevel) entity.level(), spawnEggItem);
         }
     }

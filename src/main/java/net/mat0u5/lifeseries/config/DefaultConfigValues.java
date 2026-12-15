@@ -133,6 +133,10 @@ public abstract class DefaultConfigValues extends GuiConfig {
             .name("Tab List Show Dead Players")
             .description("Controls whether dead players show up in the tab list.")
             .group("global");
+    public final ConfigurableValue<Boolean> ENABLE_START_TELEPORT = ConfigurableValue.register(this, "enable_start_teleport", false)
+            .name("Enable Start Teleport")
+            .description("Enables the player spreading over the map when the first session starts.")
+            .group("global");
     public final ConfigHeader GROUP_SPAWN_EGG = ConfigHeader.register(this, "group_spawn_egg", "Spawn Egg")
             .group("global.spawnegg").groupHeader(true);
     public final ConfigHeader GROUP_WATCHERS = ConfigHeader.register(this, "group_watchers", "Watchers §7('/watcher' command)")
@@ -471,10 +475,10 @@ public abstract class DefaultConfigValues extends GuiConfig {
     protected DefaultConfigValues(String configId, String guiTitle, String folderPath, String filePath) {
         super(configId, guiTitle, folderPath, filePath);
         //? if < 1.21.6 {
-        //removeEntry(LOCATOR_BAR);
-        //?}
+        /*removeEntry(LOCATOR_BAR);
+        *///?}
         //? if < 1.20.3 {
-        //removeEntry(TICK_FREEZE_NOT_IN_SESSION);
-        //?}
+        /*removeEntry(TICK_FREEZE_NOT_IN_SESSION);
+        *///?}
     }
 }
