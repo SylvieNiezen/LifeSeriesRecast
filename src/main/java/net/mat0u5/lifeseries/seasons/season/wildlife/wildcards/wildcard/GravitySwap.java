@@ -32,15 +32,15 @@ public class GravitySwap extends Wildcard {
     private static final String MESSAGE_2 = "The watchers warn: it has destabilised. Take cover!";
     private static final String MESSAGE_FLIP = "The world turns over.";
 
-    // Gravity strength, as a multiple of vanilla gravity.
+    // Gravity strength.
     private static final double HEAVY = 4.0;
-    // Same as the old curve at 45 minutes. Don't go below 0.04 or players can't touch the floor.
+    // Old curve at 45 minutes. Don't go below 0.04 or players can't touch the floor.
     private static final double LIGHT = 0.0632;
-    // Same as the old curve at 30 minutes, when it started doing something.
+    // Old curve at 30 minutes.
     private static final double REVERSE_START = 0.0532;
     private static final double REVERSE_MAX = 1.5;
 
-    // Jump strength multiplier at the lowest gravity. 1.0 means no change.
+    // Jump strength multiplier.
     private static final double JUMP_MAX = 1.0;
 
     // Height where players start suffocating.
@@ -51,7 +51,7 @@ public class GravitySwap extends Wildcard {
     private static final Identifier MODIFIER_ID =
             Identifier.fromNamespaceAndPath("lifeseries", "gravity_swap");
 
-    // Used by the command to find this wildcard.
+    // Used by the command.
     private static GravitySwap instance;
 
     private int rampTicks = 0;
@@ -60,7 +60,7 @@ public class GravitySwap extends Wildcard {
     private boolean flipped = false;
     private double multiplier = HEAVY;
 
-    // Air left for each player in space.
+    // Air left in space.
     private final Map<UUID, Integer> spaceAir = new HashMap<>();
 
     public GravitySwap() {
@@ -99,7 +99,7 @@ public class GravitySwap extends Wildcard {
         multiplier = currentMultiplier();
     }
 
-    // Starts the flip countdown. Returns an error message, or null if it worked.
+    // Starts the flip countdown.
     public String triggerFlip() {
         if (!active) return "The gravity swap wildcard isn't active.";
         if (flipped) return "Gravity has already flipped.";
@@ -108,7 +108,7 @@ public class GravitySwap extends Wildcard {
         return null;
     }
 
-    // Moves the current phase forward. Used for testing.
+    // Used for testing.
     public String skipMinutes(int minutes) {
         if (!active) return "The gravity swap wildcard isn't active.";
         int ticks = minutes * 20 * 60;
@@ -132,7 +132,7 @@ public class GravitySwap extends Wildcard {
     public void tickSessionOn() {
         if (!active) return;
 
-        // Only counts while the session is running.
+        // Only counts during sessions.
         if (flipped) reverseTicks++;
         else rampTicks++;
 
@@ -181,7 +181,7 @@ public class GravitySwap extends Wildcard {
 
     private double currentMultiplier() {
         if (flipped) {
-            // Gentle rise to strong rise.
+            // i think this rise feels smoother.
             double p = Math.min(1.0, reverseTicks / (double) REVERSE_TICKS);
             return -lerpLog(REVERSE_START, REVERSE_MAX, p);
         }
@@ -190,7 +190,7 @@ public class GravitySwap extends Wildcard {
         return lerpLog(HEAVY, LIGHT, p);
     }
 
-    // Blends between two values on a log scale.
+    // Blends values on log so change feels better i think 
     private static double lerpLog(double from, double to, double progress) {
         return from * Math.pow(to / from, progress);
     }
@@ -198,20 +198,20 @@ public class GravitySwap extends Wildcard {
     private void applyToAllPlayers() {
         if (server == null) return;
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-            // Normal gravity for a while after respawning, once gravity has flipped.
+            // Normal gravity for a while after respawning.
             double gravity = inSpawnGrace(player) ? 1.0 : multiplier;
             setScaled(player, Attributes.GRAVITY, gravity);
 
-            // Less fall damage when gravity is low.
+            // Less fall damage when grav is low.
             double fallScale = multiplier > 0 ? Math.min(1.0, multiplier) : 1.0;
             setScaled(player, Attributes.FALL_DAMAGE_MULTIPLIER, fallScale);
 
-            // Jump strength follows gravity.
+            // Jump follows grav.
             setScaled(player, Attributes.JUMP_STRENGTH, jumpScale(gravity));
         }
     }
 
-    // A respawned player is a new entity, so its tick count starts again from zero.
+    // Respawn resets the tick count.
     private boolean inSpawnGrace(ServerPlayer player) {
         return multiplier < 0 && player.tickCount < SPAWN_GRACE_TICKS;
     }
@@ -226,16 +226,16 @@ public class GravitySwap extends Wildcard {
     }
 
     private double jumpScale(double gravity) {
-        // Upside down, jumps stay about one block high.
+        // Upside down, jumps about a block high.
         if (gravity < 0) return Math.sqrt(-gravity);
         if (gravity >= 1.0) return 1.0;
 
-        // Jump gets stronger as gravity drops below vanilla.
+        // Jump gets stronger with low gravity.
         double t = Math.log(1.0 / gravity) / Math.log(1.0 / LIGHT);
         return 1.0 + (JUMP_MAX - 1.0) * Math.min(1.0, t);
     }
 
-    // Sets the attribute to its base value times the target.
+    // Sets the target attribute value.
     private void setScaled(ServerPlayer player, Holder<Attribute> attribute, double target) {
         AttributeInstance attributeInstance = player.getAttribute(attribute);
         if (attributeInstance == null) return;
@@ -243,7 +243,7 @@ public class GravitySwap extends Wildcard {
         AttributeModifier existing = attributeInstance.getModifier(MODIFIER_ID);
         if (existing != null) {
             double current = existing.amount() + 1.0;
-            // Skip the update if it's already close enough.
+            // Skip if already close enough.
             if (Math.abs(target - current) <= Math.max(1e-4, Math.abs(target) * 0.05)) return;
         }
 
@@ -260,11 +260,11 @@ public class GravitySwap extends Wildcard {
     }
 
     private void suffocate(ServerPlayer player) {
-        // Uses its own air count, because the game refills the normal one every tick.
+        // Uses a separate air count because minecraft sucks and resets air supply every tick
         int air = spaceAir.getOrDefault(player.getUUID(), player.getMaxAirSupply()) - 1;
         if (air <= -20) {
             air = 0;
-            // This method may need changing for different versions.
+            // This might need changing?? It works most of the time but sometimes players don't take damage when they should so idrk, should be aight tho.
             player.hurtServer((ServerLevel) player.level(), player.damageSources().drown(), 2.0f);
         }
         spaceAir.put(player.getUUID(), air);

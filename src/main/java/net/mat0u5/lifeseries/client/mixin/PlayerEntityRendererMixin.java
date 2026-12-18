@@ -161,4 +161,12 @@ public abstract class PlayerEntityRendererMixin {
         }
         return original;
     }
+     @org.spongepowered.asm.mixin.injection.Inject(method = "extractRenderState", at = @At("TAIL"))
+    private void flipWhenUpsideDown(net.minecraft.world.entity.Avatar avatar, net.minecraft.client.renderer.entity.state.AvatarRenderState state, float partialTick, org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
+        if (!(avatar instanceof net.minecraft.world.entity.player.Player)) return;
+        if (avatar.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.GRAVITY) >= 0) return;
+ 
+        // Same flip that "Dinnerbone" gets.
+        state.isUpsideDown = true;
+    }
 }
