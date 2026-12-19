@@ -14,6 +14,7 @@ import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.Wildcard;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.WildcardManager;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.Wildcards;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.Callback;
+import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.GravitySwap;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.Hunger;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.MobSwap;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.snails.PreBuiltSnailSkins;
@@ -36,7 +37,8 @@ import net.minecraft.commands.arguments.coordinates.Vec3Argument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.Vec3;
-
+import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.GravitySwap;
+import net.minecraft.network.chat.Component;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -287,6 +289,22 @@ public class WildLifeCommands extends CustomCommand {
                         .executes(context -> randomizeFood(context.getSource()))
                 )
         );
+        
+        dispatcher.register(
+            literal("gravityswap")
+                .requires(requireAdmin())
+                .then(literal("flip")
+                        .executes(context -> gravitySwapFlip(context.getSource()))
+                )
+                .then(literal("skip")
+                        .then(argument("minutes", integerArg(1))
+                                .executes(context -> gravitySwapSkip(context.getSource(), IntegerArgumentType.getInteger(context, "minutes")))
+                        )
+                )
+                .then(literal("status")
+                        .executes(context -> gravitySwapStatus(context.getSource()))
+                )
+        );
         dispatcher.register(
             literal("mobswap")
                 .requires(requireAdmin())
@@ -511,7 +529,52 @@ public class WildLifeCommands extends CustomCommand {
 
         return 1;
     }
-
+    public int gravitySwapFlip(CommandSourceStack source) {
+        GravitySwap wildcard = GravitySwap.getInstance();
+        if (wildcard == null) {
+            source.sendFailure(Component.literal("Gravity swap not working?"));
+            return 0;
+        }
+ 
+        // Returns an error message, or null if it worked.
+        String error = wildcard.triggerFlip();
+        if (error != null) {
+            source.sendFailure(Component.literal(error));
+            return 0;
+        }
+ 
+        source.sendSuccess(() -> Component.literal("Gravity flip started."), true);
+        return 1;
+    }
+ 
+    public int gravitySwapSkip(CommandSourceStack source, int minutes) {
+        GravitySwap wildcard = GravitySwap.getInstance();
+        if (wildcard == null) {
+            source.sendFailure(Component.literal("Gravity swap isn't loaded."));
+            return 0;
+        }
+ 
+        String error = wildcard.skipMinutes(minutes);
+        if (error != null) {
+            source.sendFailure(Component.literal(error));
+            return 0;
+        }
+ 
+        source.sendSuccess(() -> Component.literal("Skipped " + minutes + " minutes."), true);
+        return 1;
+    }
+ 
+    public int gravitySwapStatus(CommandSourceStack source) {
+        GravitySwap wildcard = GravitySwap.getInstance();
+        if (wildcard == null) {
+            source.sendFailure(Component.literal("Gravity swap isn't loaded."));
+            return 0;
+        }
+ 
+        source.sendSuccess(() -> Component.literal(wildcard.statusText()), false);
+        return 1;
+    }
+ 
     public int mobSwapTrigger(CommandSourceStack source) {
         if (checkBanned(source)) return -1;
 

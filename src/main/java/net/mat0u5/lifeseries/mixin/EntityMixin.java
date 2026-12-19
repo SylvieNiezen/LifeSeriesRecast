@@ -9,6 +9,10 @@ import net.mat0u5.lifeseries.utils.interfaces.IEntity;
 import net.mat0u5.lifeseries.utils.interfaces.IMorph;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.effect.MobEffects;
+//? if <= 26.1 {
+/*import net.minecraft.world.entity.EntityType;
+*/
+//?} else {
 import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.illager.Evoker;
@@ -31,17 +35,14 @@ import static net.mat0u5.lifeseries.LifeSeries.currentSeason;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.minecraft.server.level.ServerLevel;
-//? if <= 26.1 {
-/*import net.minecraft.world.entity.EntityType;
-*///?} else {
-import net.minecraft.world.entity.EntityTypes;
+
 //?}
 //?}
 //? if >= 26.1 {
 import org.spongepowered.asm.mixin.gen.Accessor;
 //?}
 
-@Mixin(value = Entity.class, priority = 1)
+@Mixin(value = Entity.class, priority = 2)
 @MixinEnvironment(type = MixinEnvironment.Env.MAIN)
 public abstract class EntityMixin implements IMorph, IEntity {
     //? if >= 26.1 {
@@ -161,5 +162,29 @@ public abstract class EntityMixin implements IMorph, IEntity {
                 cir.setReturnValue(false);
             }
         }
+    }
+      @Inject(
+            method = "move(Lnet/minecraft/world/entity/MoverType;Lnet/minecraft/world/phys/Vec3;)V",
+            at = @At("TAIL")
+    )
+    private void standOnCeiling(MoverType type, net.minecraft.world.phys.Vec3 movement, org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
+        Entity entity = (Entity) (Object) this;
+        if (!(entity instanceof Player player)) return;
+        if (player.onGround() || !player.verticalCollision) return;
+        if (player.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.GRAVITY) >= 0) return;
+ 
+        // Pushed into ceiling, counts as standing.
+        player.setOnGround(true);
+    }
+      @com.llamalad7.mixinextras.injector.ModifyReturnValue(method = "getEyeHeight()F", at = @At("RETURN"))
+    private float flipEyeHeight(float original) {
+        Entity entity = (Entity) (Object) this;
+        if (!(entity instanceof Player player)) return original;
+        if (player.getAttributes() == null) return original;
+        if (player.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.GRAVITY) >= 0) return original;
+ 
+        
+        // Eyes follow the flipped head.
+        return player.getBbHeight() + 0.1f - original;
     }
 }
