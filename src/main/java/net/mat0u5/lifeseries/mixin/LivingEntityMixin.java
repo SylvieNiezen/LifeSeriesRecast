@@ -267,4 +267,17 @@ public abstract class LivingEntityMixin {
         return instance.getFriction();
     }
 //?}
+
+    //? if >= 26.1 {
+    @Inject(method = "jumpFromGround", at = @At("TAIL"))
+    private void jumpAwayFromCeiling(CallbackInfo ci) {
+        LivingEntity entity = (LivingEntity) (Object) this;
+        if (entity.getAttributes() == null) return;
+        if (entity.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.GRAVITY) >= 0) return;
+
+        // Upside down, a jump goes down.
+        net.minecraft.world.phys.Vec3 velocity = entity.getDeltaMovement();
+        entity.setDeltaMovement(velocity.x, -Math.abs(velocity.y), velocity.z);
+    }
+    //?}
 }

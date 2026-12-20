@@ -166,7 +166,11 @@ public abstract class PlayerEntityRendererMixin {
         if (!(avatar instanceof net.minecraft.world.entity.player.Player)) return;
         if (avatar.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.GRAVITY) >= 0) return;
  
-        // Same flip that "Dinnerbone" gets.
-        state.isUpsideDown = true;
+        // Same flip that "Dinnerbone" gets. The game mirrors the head too, but only when this is set earlier.
+        if (!state.isUpsideDown) {
+            state.isUpsideDown = true;
+            state.xRot *= -1.0F;
+            state.yRot *= -1.0F;
+        }
     }
 }

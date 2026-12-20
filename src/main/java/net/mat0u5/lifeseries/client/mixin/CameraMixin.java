@@ -17,11 +17,25 @@ import org.spongepowered.asm.mixin.injection.ModifyArg;
 //? if >= 1.21.6
 import net.minecraft.world.entity.ai.attributes.Attributes;
 
+//? if >= 26.1 {
+import net.mat0u5.lifeseries.client.GravityView;
+import org.joml.Quaternionf;
+import org.spongepowered.asm.mixin.Final;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+//?}
+
 @Mixin(Camera.class)
 @MixinEnvironment(value = "client", type = MixinEnvironment.Env.CLIENT)
 public class CameraMixin {
     @Shadow
     private Entity entity;
+
+    //? if >= 26.1 {
+    @Shadow
+    @Final
+    private Quaternionf rotation;
+    //?}
 
     //? if <= 1.20.5 {
     /*@ModifyArg(method = "setup", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;getMaxZoom(D)D"), index = 0)
@@ -34,6 +48,7 @@ public class CameraMixin {
     private float modifyEntityScale(float originalDistance) {
     //?}
         if (!(entity instanceof Player player) || LifeSeries.modFullyDisabled()) return originalDistance;
+
         MorphComponent morphComponent = MorphManager.getOrCreateComponent(player);
         if (morphComponent.isMorphed()) {
             LivingEntity dummy = morphComponent.getDummy();
@@ -46,10 +61,19 @@ public class CameraMixin {
                 float cameraDistance = 4.0F;
                 //? if >= 1.21.6 {
                 cameraDistance = (float)player.getAttributeValue(Attributes.CAMERA_DISTANCE);
-                 //?}
+                //?}
                 return heightScale * cameraDistance;
             }
         }
         return originalDistance;
     }
+
+    //? if >= 26.1 {
+    @Inject(method = "alignWithEntity", at = @At("TAIL"))
+    private void flipCamera(CallbackInfo ci) {
+        if (GravityView.isViewFlipped(entity)) {
+            rotation.rotateZ((float) Math.PI);
+        }
+    }
+    //?}
 }

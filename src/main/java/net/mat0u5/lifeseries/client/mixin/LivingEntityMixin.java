@@ -12,7 +12,6 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
 
 @Mixin(value = LivingEntity.class, priority = 2)
@@ -49,15 +48,5 @@ public class LivingEntityMixin {
             return new Vec3((velocity.x/originalSlipperiness)*0.995f, velocity.y, (velocity.z/originalSlipperiness)*0.995f);
         }
         return velocity;
-    }
-        @Inject(method = "jumpFromGround", at = @At("TAIL"))
-    private void jumpAwayFromCeiling(org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
-        LivingEntity entity = (LivingEntity) (Object) this;
-        if (!(entity instanceof net.minecraft.world.entity.player.Player)) return;
-        if (entity.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.GRAVITY) >= 0) return;
- 
-        // Upside down, a jump goes down.
-        net.minecraft.world.phys.Vec3 velocity = entity.getDeltaMovement();
-        entity.setDeltaMovement(velocity.x, -Math.abs(velocity.y), velocity.z);
     }
 }
