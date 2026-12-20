@@ -508,6 +508,19 @@ public class WildLifeConfig extends SeasonConfig {
     public final ConfigurableValue<Integer> SUPERPOWER_COOLDOWN_LISTENING = ConfigurableValue.register(this, "superpower_cooldown_listening", 1, ConfigTypes.SECONDS)
             .name("Listening Power Cooldown")
             .group("season.superpowers.listening");
+        //Player Swap
+        public final ConfigHeader GROUP_PLAYERSWAP = ConfigHeader.register(this, "group_playerswap", "Player Swap")
+        .group("season.playerswap").groupHeader(true);
+
+        public final ConfigurableValue<Integer> WILDCARD_PLAYERSWAP_MIN_INTERVAL = ConfigurableValue.register(this, "wildcard_playerswap_min_interval", 900, ConfigTypes.SECONDS)
+        .name("Minimum Swap Interval")
+        .description("Minimum time between swapping with others in seconds.")
+        .group("season.playerswap");
+
+        public final ConfigurableValue<Integer> WILDCARD_PLAYERSWAP_MAX_INTERVAL = ConfigurableValue.register(this, "wildcard_playerswap_max_interval", 1200, ConfigTypes.SECONDS)
+        .name("Maximum Swap Interval")
+        .description("Maximum time between player swapping with others in seconds.")
+        .group("season.playerswap");
 
     public WildLifeConfig() {
         super(Seasons.WILD_LIFE);

@@ -56,6 +56,15 @@ public class ChooseWildcardScreen extends DefaultScreen {
                         .size(80, 20)
                         .build()
         );
+        this.addRenderableWidget(
+        Button.builder(Component.literal("Player Swap"), btn -> {
+                    this.onClose();
+                    SimplePackets.SELECTED_WILDCARD.sendToServer("player_swap");
+                })
+                .pos(oneThirdX - 50, startY + 140)
+                .size(80, 20)
+                .build()
+);
 
 
         /*
