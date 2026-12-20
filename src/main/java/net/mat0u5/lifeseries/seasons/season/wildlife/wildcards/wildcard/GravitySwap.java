@@ -48,6 +48,10 @@ public class GravitySwap extends Wildcard {
     // Jump strength multiplier at the lowest gravity. 1.0 means no change.
     private static final double JUMP_MAX = 1.0;
 
+    // How high players can jump (in blocks) right after the flip, and at the end of it.
+    private static final double JUMP_HEIGHT_START = 3.0;
+    private static final double JUMP_HEIGHT_END = 0.8;
+
     // Height where players start suffocating.
     private static final double SPACE_Y = 330;
 
@@ -256,14 +260,52 @@ public class GravitySwap extends Wildcard {
         }
     }
 
+    // Jump strength is only worked out again when gravity changes.
+    private double cachedJumpGravity = Double.NaN;
+    private double cachedJumpScale = 1.0;
+
     private double jumpScale(double gravity) {
-        // Upside down, jumps stay about one block high.
-        if (gravity < 0) return Math.sqrt(-gravity) * 1.15;
         if (gravity >= 1.0) return 1.0;
+
+        // Upside down, the jump height goes from JUMP_HEIGHT_START down to JUMP_HEIGHT_END.
+        if (gravity < 0) {
+            if (gravity != cachedJumpGravity) {
+                double progress = Math.min(1.0, reverseTicks / (double) REVERSE_TICKS);
+                double height = JUMP_HEIGHT_START + (JUMP_HEIGHT_END - JUMP_HEIGHT_START) * progress;
+
+                // 0.08 is vanilla gravity and 0.42 is vanilla jump strength.
+                cachedJumpScale = jumpStrengthFor(height, -gravity * 0.08) / 0.42;
+                cachedJumpGravity = gravity;
+            }
+            return cachedJumpScale;
+        }
 
         // Jump gets stronger as gravity drops below vanilla.
         double t = Math.log(1.0 / gravity) / Math.log(1.0 / LIGHT);
         return 1.0 + (JUMP_MAX - 1.0) * Math.min(1.0, t);
+    }
+
+    // Finds the jump strength that reaches the given height at the given gravity.
+    private static double jumpStrengthFor(double height, double gravity) {
+        double low = 0.0;
+        double high = 3.0;
+        for (int i = 0; i < 30; i++) {
+            double middle = (low + high) / 2.0;
+            if (jumpHeight(middle, gravity) < height) low = middle;
+            else high = middle;
+        }
+        return high;
+    }
+
+    // Steps through a jump the same way the game does, tick by tick.
+    private static double jumpHeight(double strength, double gravity) {
+        double height = 0.0;
+        double velocity = strength;
+        while (velocity > 0.0) {
+            height += velocity;
+            velocity = (velocity - gravity) * 0.98;
+        }
+        return height;
     }
 
     // Sets the attribute to its base value times the target.

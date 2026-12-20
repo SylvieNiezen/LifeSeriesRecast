@@ -1,3 +1,4 @@
+
 package net.mat0u5.lifeseries.client.mixin;
 
 import dev.kikugie.fletching_table.annotation.MixinEnvironment;
@@ -13,12 +14,12 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
+import net.mat0u5.lifeseries.client.GravityView;
 
 //? if >= 1.21.6
 import net.minecraft.world.entity.ai.attributes.Attributes;
 
 //? if >= 26.1 {
-import net.mat0u5.lifeseries.client.GravityView;
 import org.joml.Quaternionf;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -60,7 +61,7 @@ public class CameraMixin {
                 float heightScale = morphedHeight / playerHeight;
                 float cameraDistance = 4.0F;
                 //? if >= 1.21.6 {
-                cameraDistance = (float)player.getAttributeValue(Attributes.CAMERA_DISTANCE);
+                cameraDistance = (float) player.getAttributeValue(Attributes.CAMERA_DISTANCE);
                 //?}
                 return heightScale * cameraDistance;
             }
@@ -68,12 +69,12 @@ public class CameraMixin {
         return originalDistance;
     }
 
-    //? if >= 26.1 {
-    @Inject(method = "alignWithEntity", at = @At("TAIL"))
-    private void flipCamera(CallbackInfo ci) {
-        if (GravityView.isViewFlipped(entity)) {
-            rotation.rotateZ((float) Math.PI);
-        }
+//? if >= 26.1 {
+@Inject(method = "alignWithEntity", at = @At("TAIL"))
+private void flipCamera(CallbackInfo ci) {
+    if (GravityView.isViewFlipped(entity)) {
+        rotation.rotateZ((float) Math.PI);
     }
-    //?}
+}
+//?}
 }

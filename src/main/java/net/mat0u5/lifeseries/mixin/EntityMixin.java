@@ -189,5 +189,22 @@ public abstract class EntityMixin implements IMorph, IEntity {
         // Eyes follow the flipped head.
         return living.getBbHeight() + 0.1f - original;
     }
+
+    // The mouse moves the view the other way round when it's upside down.
+    @org.spongepowered.asm.mixin.injection.ModifyVariable(method = "turn(DD)V", at = @At("HEAD"), argsOnly = true, ordinal = 0)
+    private double flipMouseYaw(double yRot) {
+        return ls$viewFlipped() ? -yRot : yRot;
+    }
+
+    @org.spongepowered.asm.mixin.injection.ModifyVariable(method = "turn(DD)V", at = @At("HEAD"), argsOnly = true, ordinal = 1)
+    private double flipMousePitch(double xRot) {
+        return ls$viewFlipped() ? -xRot : xRot;
+    }
+
+    @Unique
+    private boolean ls$viewFlipped() {
+        Entity entity = (Entity) (Object) this;
+        return entity.level().isClientSide() && net.mat0u5.lifeseries.client.GravityView.isViewFlipped(entity);
+    }
     //?}
 }

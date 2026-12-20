@@ -216,4 +216,50 @@ public abstract class PlayerMixin implements IPlayerUsername {
         return result;
     }
     //?}
+    @org.spongepowered.asm.mixin.injection.Inject(method = "maybeBackOffFromEdge", at = @org.spongepowered.asm.mixin.injection.At("HEAD"), cancellable = true)
+    private void backOffFromCeilingEdge(net.minecraft.world.phys.Vec3 movement, net.minecraft.world.entity.MoverType type, org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<net.minecraft.world.phys.Vec3> cir) {
+        net.minecraft.world.entity.player.Player player = (net.minecraft.world.entity.player.Player) (Object) this;
+        if (player.getAttributes() == null) return;
+        if (player.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.GRAVITY) >= 0) return;
+        if (player.getAbilities().flying || movement.y < 0.0 || !player.onGround() || !player.isShiftKeyDown()) return;
+        if (type != net.minecraft.world.entity.MoverType.SELF && type != net.minecraft.world.entity.MoverType.PLAYER) return;
+ 
+        // Same as the normal edge check, but it looks above the head, not below the feet.
+        double x = movement.x;
+        double z = movement.z;
+        double stepX = Math.signum(x) * 0.05;
+        double stepZ = Math.signum(z) * 0.05;
+ 
+        while (x != 0.0 && ls$canRiseAtLeast(player, x, 0.0)) {
+            if (Math.abs(x) <= 0.05) {
+                x = 0.0;
+                break;
+            }
+            x -= stepX;
+        }
+        while (z != 0.0 && ls$canRiseAtLeast(player, 0.0, z)) {
+            if (Math.abs(z) <= 0.05) {
+                z = 0.0;
+                break;
+            }
+            z -= stepZ;
+        }
+        while (x != 0.0 && z != 0.0 && ls$canRiseAtLeast(player, x, z)) {
+            if (Math.abs(x) <= 0.05) x = 0.0;
+            else x -= stepX;
+            if (Math.abs(z) <= 0.05) z = 0.0;
+            else z -= stepZ;
+        }
+ 
+        cir.setReturnValue(new net.minecraft.world.phys.Vec3(x, movement.y, z));
+    }
+ 
+    @org.spongepowered.asm.mixin.Unique
+    private static boolean ls$canRiseAtLeast(net.minecraft.world.entity.player.Player player, double x, double z) {
+        net.minecraft.world.phys.AABB box = player.getBoundingBox();
+        return player.level().noCollision(player, new net.minecraft.world.phys.AABB(
+                box.minX + x, box.maxY, box.minZ + z,
+                box.maxX + x, box.maxY + 0.6 + 1.0E-5, box.maxZ + z
+        ));
+    }
 }

@@ -49,4 +49,15 @@ public class LivingEntityMixin {
         }
         return velocity;
     }
+
+    //? if >= 26.1 {
+    @org.spongepowered.asm.mixin.injection.ModifyVariable(method = "travel", at = @At("HEAD"), argsOnly = true)
+    private Vec3 flipStrafe(Vec3 input) {
+        LivingEntity entity = (LivingEntity) (Object) this;
+        if (!net.mat0u5.lifeseries.client.GravityView.isViewFlipped(entity)) return input;
+
+        // Left and right swap when the view is upside down.
+        return new Vec3(-input.x, input.y, input.z);
+    }
+    //?}
 }
