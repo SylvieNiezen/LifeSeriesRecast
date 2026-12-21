@@ -225,4 +225,10 @@ public class GuiMixin {
         }
     }
     //?}
+        //? if >= 26.4 {
+    @Inject(method = "extractSleepOverlay", at = @At("HEAD"))
+    private void drawSpaceOverlay(GuiGraphicsExtractor guiGraphics, CallbackInfo ci) {
+        net.mat0u5.lifeseries.client.SpaceOverlay.render(guiGraphics);
+    }
+    //?}
 }

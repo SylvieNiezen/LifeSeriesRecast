@@ -15,6 +15,8 @@ import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.network.chat.MutableComponent;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -29,13 +31,21 @@ public class GravitySwap extends Wildcard {
     // Timing.
     private static final int RAMP_DOWN_TICKS = 20 * 60 * 90;
     private static final int REVERSE_TICKS = 20 * 60 * 60;
-    private static final int FLIP_DELAY_TICKS = 20 * 20;
+    private static final int FLIP_DELAY_TICKS = 20 * 18;
     private static final int SPAWN_GRACE_TICKS = 20 * 30;
 
-    // Chat messages.
-    private static final String MESSAGE_1 = "The watchers whisper: the wildcard is becoming unstable...";
-    private static final String MESSAGE_2 = "The watchers warn: it has destabilised. Take cover!";
-    private static final String MESSAGE_FLIP = "The world turns over.";
+    // Who says what, and how many ticks after /gravityswap flip. Voice 1 is dark purple, voice 2 is light purple.
+    private record VoiceLine(int tick, int voice, String text) {}
+
+    private static final List<VoiceLine> VOICE_LINES = List.of(
+            new VoiceLine(0, 1, "I sense another disturbance, investigate for me."),
+            new VoiceLine(20 * 5, 2, "There might be an issue, our integer handling didn't account for this."),
+            new VoiceLine(20 * 8, 1, "What do you mean? I thought you had this under control?"),
+            new VoiceLine(20 * 14, 2, "The world...")
+    );
+
+    // Said by voice 2 at the moment the flip happens.
+    private static final String FLIP_LINE = "is flipping...";
 
     // Gravity strength, as a multiple of vanilla gravity.
     private static final double HEAVY = 4.0;
@@ -72,6 +82,9 @@ public class GravitySwap extends Wildcard {
     // Air left for each player in space.
     private final Map<UUID, Integer> spaceAir = new HashMap<>();
 
+    // Players who have already been told about the respawn protection.
+    private final Map<UUID, ServerPlayer> pitied = new HashMap<>();
+
     public GravitySwap() {
         instance = this;
     }
@@ -105,7 +118,20 @@ public class GravitySwap extends Wildcard {
         flipCountdown = 0;
         flipped = false;
         spaceAir.clear();
+        pitied.clear();
         multiplier = currentMultiplier();
+    }
+
+    // Drowning damage with a custom death message.
+    private DamageSource driftDamage(LivingEntity entity) {
+        return new DamageSource(entity.damageSources().drown().typeHolder()) {
+            @Override
+            public Component getLocalizedDeathMessage(LivingEntity victim) {
+                return Component.empty()
+                        .append(victim.getDisplayName())
+                        .append(Component.literal(" drifted too far from home."));
+            }
+        };
     }
 
     // Starts the flip countdown. Returns an error message, or null if it worked.
@@ -154,11 +180,18 @@ public class GravitySwap extends Wildcard {
 
         // Run the flip countdown.
         if (flipCountdown > 0) {
-            if (flipCountdown == FLIP_DELAY_TICKS) broadcast(MESSAGE_1);
-            else if (flipCountdown == FLIP_DELAY_TICKS / 2) broadcast(MESSAGE_2);
+            int elapsed = FLIP_DELAY_TICKS - flipCountdown;
+            for (VoiceLine line : VOICE_LINES) {
+                if (line.tick() == elapsed) broadcastVoice(line.voice(), line.text());
+            }
 
             flipCountdown--;
             if (flipCountdown == 0) performFlip();
+        }
+
+        // Tell respawned players about the protection.
+        if (multiplier < 0) {
+            pityRespawned();
         }
 
         int serverTick = server.getTickCount();
@@ -170,7 +203,7 @@ public class GravitySwap extends Wildcard {
 
                 // Mobs in space take damage too.
                 if (multiplier < 0 && entity instanceof Mob && entity.getY() > SPACE_Y) {
-                    entity.hurtServer((ServerLevel) entity.level(), entity.damageSources().drown(), 2.0f);
+                    entity.hurtServer((ServerLevel) entity.level(), driftDamage(entity), 2.0f);
                 }
             }
         }
@@ -192,7 +225,7 @@ public class GravitySwap extends Wildcard {
         reverseTicks = 0;
         multiplier = currentMultiplier();
         applyToAll();
-        broadcast(MESSAGE_FLIP);
+        broadcastVoice(2, FLIP_LINE);
     }
 
     private double currentMultiplier() {
@@ -338,10 +371,39 @@ public class GravitySwap extends Wildcard {
         if (air <= -20) {
             air = 0;
             // This method may need changing for different versions.
-            player.hurtServer((ServerLevel) player.level(), player.damageSources().drown(), 2.0f);
+            player.hurtServer((ServerLevel) player.level(), driftDamage(player), 2.0f);
         }
         spaceAir.put(player.getUUID(), air);
         player.setAirSupply(air);
+    }
+
+    // The speaker's name uses the obfuscated style, so it keeps flickering into random characters.
+    private void broadcastVoice(int voice, String text) {
+        if (server == null) return;
+
+        ChatFormatting color = voice == 1 ? ChatFormatting.DARK_PURPLE : ChatFormatting.LIGHT_PURPLE;
+        String name = voice == 1 ? "Watcher" : "Observer";
+
+        MutableComponent message = Component.literal("<").withStyle(color)
+                .append(Component.literal(name).withStyle(color, ChatFormatting.OBFUSCATED))
+                .append(Component.literal("> ").withStyle(color))
+                .append(Component.literal(text).withStyle(color, ChatFormatting.ITALIC));
+
+        server.getPlayerList().broadcastSystemMessage(message, false);
+    }
+
+    // Sent once to each player who respawns, or joins, after the flip.
+    private void pityRespawned() {
+        if (server == null) return;
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            if (!inSpawnGrace(player) || pitied.get(player.getUUID()) == player) continue;
+
+            pitied.put(player.getUUID(), player);
+            int seconds = SPAWN_GRACE_TICKS / 20;
+            player.sendSystemMessage(Component
+                    .literal("They take pity on you, gravity will affect you again in " + seconds + " seconds. Take cover.")
+                    .withStyle(ChatFormatting.DARK_PURPLE, ChatFormatting.ITALIC));
+        }
     }
 
     private void broadcast(String message) {
