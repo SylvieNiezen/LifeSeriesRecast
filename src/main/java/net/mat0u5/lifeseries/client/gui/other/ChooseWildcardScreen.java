@@ -10,7 +10,7 @@ import net.minecraft.network.chat.Component;
 public class ChooseWildcardScreen extends DefaultScreen {
 
     public ChooseWildcardScreen() {
-        super(Component.literal("Choose Wildcard Screen"), 230, 150);
+        super(Component.literal("Choose Wildcard Screen"), 230, 180);
     }
 
     @Override
@@ -108,6 +108,15 @@ public class ChooseWildcardScreen extends DefaultScreen {
                         .size(80, 20)
                         .build()
         );
+        this.addRenderableWidget(
+                Button.builder(Component.literal("Gravity Swap"), btn -> {
+                            this.onClose();
+                            SimplePackets.SELECTED_WILDCARD.sendToServer("gravity_swap");
+                })
+                        .pos(twoThirdX - 30, startY + 140)
+                        .size(80, 20)
+                        .build()
+);
     }
 
     @Override
