@@ -9,6 +9,10 @@ import net.mat0u5.lifeseries.utils.interfaces.IEntity;
 import net.mat0u5.lifeseries.utils.interfaces.IMorph;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.effect.MobEffects;
+//? if <= 26.1 {
+/*import net.minecraft.world.entity.EntityType;
+*/
+//?} else {
 import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.illager.Evoker;
@@ -31,10 +35,7 @@ import static net.mat0u5.lifeseries.LifeSeries.currentSeason;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.minecraft.server.level.ServerLevel;
-//? if <= 26.1 {
-/*import net.minecraft.world.entity.EntityType;
-*///?} else {
-import net.minecraft.world.entity.EntityTypes;
+
 //?}
 //?}
 //? if >= 26.1 {
@@ -205,6 +206,15 @@ public abstract class EntityMixin implements IMorph, IEntity {
     private boolean ls$viewFlipped() {
         Entity entity = (Entity) (Object) this;
         return entity.level().isClientSide() && net.mat0u5.lifeseries.client.GravityView.isViewFlipped(entity);
+    }
+        // While gravity is flipped, water doesn't count, so it can't weaken the pull.
+    @com.llamalad7.mixinextras.injector.ModifyReturnValue(method = "isInWater", at = @At("RETURN"))
+    private boolean ignoreWater(boolean original) {
+        if (!original) return false;
+        Entity entity = (Entity) (Object) this;
+        if (!(entity instanceof LivingEntity living)) return true;
+        if (living.getAttributes() == null) return true;
+        return living.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.GRAVITY) >= 0;
     }
     //?}
 }

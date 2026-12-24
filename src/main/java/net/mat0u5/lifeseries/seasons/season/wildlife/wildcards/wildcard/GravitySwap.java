@@ -1,5 +1,6 @@
 package net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard;
 
+import net.mat0u5.lifeseries.seasons.season.wildlife.WildLifeConfig;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.Wildcard;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.Wildcards;
 import net.minecraft.ChatFormatting;
@@ -24,6 +25,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import net.mat0u5.matlib.config.entry.ConfigurableValue;
+
 import static net.mat0u5.matlib.MatLib.server;
 
 public class GravitySwap extends Wildcard {
@@ -47,13 +50,10 @@ public class GravitySwap extends Wildcard {
     // Said by voice 2 at the moment the flip happens.
     private static final String FLIP_LINE = "is flipping...";
 
-    // Gravity strength, as a multiple of vanilla gravity.
-    private static final double HEAVY = 4.0;
-    // Same as the old curve at 45 minutes. Don't go below 0.04 or players can't touch the floor.
-    private static final double LIGHT = 0.0632;
-    // Same as the old curve at 30 minutes, when it started doing something.
-    private static final double REVERSE_START = 0.0532;
-    private static final double REVERSE_MAX = 1.5;
+    // Limits for the config settings. Below 0.04 players can't touch the floor, and above 2 the server rubber-bands them.
+    private static final double MIN_SAFE_GRAVITY = 0.04;
+    private static final double MAX_FLIPPED_GRAVITY = 2.0;
+    private static final double MAX_NORMAL_GRAVITY = 20.0;
 
     // Jump strength multiplier at the lowest gravity. 1.0 means no change.
     private static final double JUMP_MAX = 1.0;
@@ -77,7 +77,7 @@ public class GravitySwap extends Wildcard {
     private int reverseTicks = 0;
     private int flipCountdown = 0;
     private boolean flipped = false;
-    private double multiplier = HEAVY;
+    private double multiplier = 1.0;
 
     // Air left for each player in space.
     private final Map<UUID, Integer> spaceAir = new HashMap<>();
@@ -232,11 +232,34 @@ public class GravitySwap extends Wildcard {
         if (flipped) {
             // Gentle rise to strong rise.
             double p = Math.min(1.0, reverseTicks / (double) REVERSE_TICKS);
-            return -lerpLog(REVERSE_START, REVERSE_MAX, p);
+            return -lerpLog(reverseStart(), reverseMax(), p);
         }
         // Heavy to light, then stays light until the flip.
         double p = Math.min(1.0, rampTicks / (double) RAMP_DOWN_TICKS);
-        return lerpLog(HEAVY, LIGHT, p);
+        return lerpLog(heavy(), light(), p);
+    }
+
+    // Settings from the config menu. They are kept in a safe range, so a bad number can't break the wildcard.
+    private static double heavy() {
+        return setting(WildLifeConfig.get().WILDCARD_GRAVITYSWAP_MAX_GRAVITY, 4.0, MIN_SAFE_GRAVITY, MAX_NORMAL_GRAVITY);
+    }
+
+    private static double light() {
+        return setting(WildLifeConfig.get().WILDCARD_GRAVITYSWAP_MIN_GRAVITY, 0.0632, MIN_SAFE_GRAVITY, MAX_NORMAL_GRAVITY);
+    }
+
+    private static double reverseStart() {
+        return setting(WildLifeConfig.get().WILDCARD_GRAVITYSWAP_FLIPPED_MIN_GRAVITY, 0.0532, MIN_SAFE_GRAVITY, MAX_FLIPPED_GRAVITY);
+    }
+
+    private static double reverseMax() {
+        return setting(WildLifeConfig.get().WILDCARD_GRAVITYSWAP_FLIPPED_MAX_GRAVITY, 1.5, MIN_SAFE_GRAVITY, MAX_FLIPPED_GRAVITY);
+    }
+
+    private static double setting(ConfigurableValue<Double> value, double fallback, double min, double max) {
+        Double number = value.get();
+        if (number == null || number.isNaN()) return fallback;
+        return Math.max(min, Math.min(max, number));
     }
 
     // Blends between two values on a log scale.
@@ -314,7 +337,9 @@ public class GravitySwap extends Wildcard {
         }
 
         // Jump gets stronger as gravity drops below vanilla.
-        double t = Math.log(1.0 / gravity) / Math.log(1.0 / LIGHT);
+        double lightest = light();
+        if (lightest >= 1.0) return 1.0;
+        double t = Math.log(1.0 / gravity) / Math.log(1.0 / lightest);
         return 1.0 + (JUMP_MAX - 1.0) * Math.min(1.0, t);
     }
 

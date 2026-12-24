@@ -23,7 +23,27 @@ public class WildLifeConfig extends SeasonConfig {
             "#minecraft:head_armor",
             "elytra"
     );
-
+    // Gravity Swap
+    public final ConfigHeader GROUP_GRAVITYSWAP = ConfigHeader.register(this, "group_gravityswap", "Gravity Swap")
+            .group("season.gravityswap").groupHeader(true);
+    public final ConfigurableValue<Double> WILDCARD_GRAVITYSWAP_MAX_GRAVITY = ConfigurableValue.register(this, "wildcard_gravityswap_max_gravity", 4.0)
+            .name("Max Gravity (Before Flip)")
+            .description("Gravity at the start of the wildcard, as a multiple of normal gravity. Bigger is heavier. It eases down to the minimum over the session.")
+            .group("season.gravityswap");
+    public final ConfigurableValue<Double> WILDCARD_GRAVITYSWAP_MIN_GRAVITY = ConfigurableValue.register(this, "wildcard_gravityswap_min_gravity", 0.0632)
+            .name("Min Gravity (Before Flip)")
+            .description("The lowest gravity before the flip, as a multiple of normal gravity. It can't go below 0.04, because players couldn't touch the floor to jump.")
+            .group("season.gravityswap");
+    public final ConfigurableValue<Double> WILDCARD_GRAVITYSWAP_FLIPPED_MIN_GRAVITY = ConfigurableValue.register(this, "wildcard_gravityswap_flipped_min_gravity", 0.0532)
+            .name("Min Gravity (After Flip)")
+            .description("The gentlest upward pull, right after the flip, as a multiple of normal gravity. It can't go below 0.04, or players wouldn't move at all.")
+            .group("season.gravityswap");
+    public final ConfigurableValue<Double> WILDCARD_GRAVITYSWAP_FLIPPED_MAX_GRAVITY = ConfigurableValue.register(this, "wildcard_gravityswap_flipped_max_gravity", 1.5)
+            .name("Max Gravity (After Flip)")
+            .description("The strongest upward pull, at the end of the flip, as a multiple of normal gravity. It can't go above 2, because the server would rubber-band players back.")
+            .group("season.gravityswap");
+ 
+ 
     public static final List<String> BLACKLISTED_BLOCKS = List.of(
             "lectern",
             "bookshelf"
