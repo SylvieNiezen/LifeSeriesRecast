@@ -407,6 +407,11 @@ public class LifeSeriesNetworkHandlerClient implements RegistrableClient {
         else if (customPacketPayload instanceof LifeSkinsTexturePayload payload) {
             client.execute(() -> LifeSkinsClient.handleTexture(payload.skinName(), payload.teamName(), payload.slim(), payload.textureData()));
         }
+        //? if >= 26.1 {
+        else if (customPacketPayload instanceof StatHudPayload payload) {
+            client.execute(() -> net.mat0u5.lifeseries.client.StatHudClientData.update(payload));
+        }
+        //?}
         else {
             return false;
         }

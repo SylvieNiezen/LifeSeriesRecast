@@ -155,6 +155,9 @@ public class LifeSeriesClient implements MultiplatformClientModInitializer, Life
     }
 
     public static void resetClientData() {
+        //? if >= 26.1 {
+        StatHudClientData.clear();
+        //?}
         clientCurrentSeason = Seasons.UNASSIGNED;
         clientSessionStatus = SessionStatus.NOT_STARTED;
         clientActiveWildcards = new ArrayList<>();

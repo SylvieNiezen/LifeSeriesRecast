@@ -1,6 +1,10 @@
 package net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.superpowers;
 
 import net.mat0u5.lifeseries.compatibilities.CompatibilityManager;
+import net.mat0u5.lifeseries.network.LifeSeriesNetworkHandlerServer;
+//? if >= 26.1 {
+import net.mat0u5.lifeseries.network.packets.StatHudPayload;
+//?}
 import net.mat0u5.lifeseries.compatibilities.voicechat.VoicechatMain;
 import net.mat0u5.lifeseries.config.modifiable.ModifiableSound;
 import net.mat0u5.lifeseries.config.modifiable.ModifiableText;
@@ -20,6 +24,9 @@ import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
 import static net.mat0u5.lifeseries.LifeSeries.livesManager;
+//? if >= 26.1 {
+import static net.mat0u5.matlib.MatLib.server;
+//?}
 
 public class SuperpowersWildcard extends Wildcard {
     public static final ConfigRef<Boolean> WILDCARD_SUPERPOWERS_DISABLE_INTRO_THEME = ConfigRef.of(() -> WildLifeConfig.get().WILDCARD_SUPERPOWERS_DISABLE_INTRO_THEME);
@@ -27,6 +34,9 @@ public class SuperpowersWildcard extends Wildcard {
     private static final Map<UUID, Superpower> playerSuperpowers = new ConcurrentHashMap<>();
     public static final Map<UUID, Superpowers> preAssignedSuperpowers = new HashMap<>();
     public static final ConfigRef<Integer> ZOMBIES_HEALTH = ConfigRef.of(() -> WildLifeConfig.get().WILDCARD_SUPERPOWERS_ZOMBIES_HEALTH);
+    //? if >= 26.1 {
+    private static final Set<UUID> statViewers = ConcurrentHashMap.newKeySet();
+    //?}
 
     public static void setBlacklist(List<String> blacklist) {
         blacklistedPowers = new ArrayList<>();
@@ -57,7 +67,45 @@ public class SuperpowersWildcard extends Wildcard {
     public static void onTick() {
         Necromancy.tickManuallyRessurectedPlayers();
         playerSuperpowers.values().forEach(Superpower::tick);
+        //? if >= 26.1 {
+        if (server != null && server.getTickCount() % 5 == 0) {
+            syncStatHud();
+        }
+        //?}
     }
+
+    //? if >= 26.1 {
+    private static void syncStatHud() {
+        List<ServerPlayer> players = PlayerUtils.getAllPlayers();
+        Set<UUID> activeViewers = new HashSet<>();
+        for (ServerPlayer player : players) {
+            if (((IPlayer) player).ls$isAlive() && hasActivePower(player, Superpowers.STAT)) activeViewers.add(player.getUUID());
+        }
+        for (ServerPlayer player : players) {
+            if (statViewers.contains(player.getUUID()) && !activeViewers.contains(player.getUUID())) {
+                LifeSeriesNetworkHandlerServer.sendStatHud(player, new StatHudPayload("", List.of(), 0.0F, 0.0F, 0.0F, 0L, -1, 0));
+            }
+        }
+        statViewers.clear();
+        statViewers.addAll(activeViewers);
+
+        long now = System.currentTimeMillis();
+        for (ServerPlayer viewer : players) {
+            if (!activeViewers.contains(viewer.getUUID())) continue;
+            for (ServerPlayer target : players) {
+                if (target == viewer || target.level() != viewer.level()) continue;
+                if (viewer.distanceToSqr(target) > 32.0 * 32.0) continue;
+                List<net.minecraft.world.item.ItemStack> hotbar = new ArrayList<>(9);
+                for (int slot = 0; slot < 9; slot++) hotbar.add(target.getInventory().getItem(slot).copy());
+                Superpower targetPower = getSuperpowerInstance(target);
+                long cooldownRemaining = targetPower == null ? 0L : Math.max(0L, targetPower.cooldown - now);
+                LifeSeriesNetworkHandlerServer.sendStatHud(viewer, new StatHudPayload(target.getUUID().toString(), hotbar,
+                        target.getHealth(), target.getMaxHealth(), target.getFoodData().getSaturationLevel(),
+                        cooldownRemaining, target.getInventory().getSelectedSlot(), target.getFoodData().getFoodLevel()));
+            }
+        }
+    }
+    //?}
 
     public static void resetSuperpower(ServerPlayer player) {
         UUID uuid = player.getUUID();

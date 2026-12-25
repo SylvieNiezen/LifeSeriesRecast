@@ -27,7 +27,11 @@ public enum Superpowers {
     TRIPLE_JUMP,
     INVISIBILITY,
     SUPERSPEED,
-    NECROMANCY;
+    NECROMANCY
+    //? if >= 26.1 {
+    , STAT
+    //?}
+    ;
 
     @Nullable
     public Superpower getInstance(ServerPlayer player) {
@@ -42,6 +46,9 @@ public enum Superpowers {
         if (this == TRIPLE_JUMP) return new TripleJump(player);
         if (this == SUPERSPEED) return new Superspeed(player);
         if (this == NECROMANCY) return new Necromancy(player);
+        //? if >= 26.1 {
+        if (this == STAT) return new Stat(player);
+        //?}
         //? if >= 1.20.3 {
         if (this == TIME_CONTROL) return new TimeControl(player);
         //?}

@@ -114,6 +114,9 @@ public class LifeSeriesNetworkHandlerServer implements RegistrableServer {
             , new CustomPacketPayload.TypeAndCodec<>(SidetitlePacket.ID, SidetitlePacket.CODEC)
             , new CustomPacketPayload.TypeAndCodec<>(VoteScreenPayload.ID, VoteScreenPayload.CODEC)
             , new CustomPacketPayload.TypeAndCodec<>(LifeSkinsTexturePayload.ID, LifeSkinsTexturePayload.CODEC)
+            //? if >= 26.1 {
+            , new CustomPacketPayload.TypeAndCodec<>(StatHudPayload.ID, StatHudPayload.CODEC)
+            //?}
     );
     //?}
 
@@ -582,6 +585,11 @@ public class LifeSeriesNetworkHandlerServer implements RegistrableServer {
         }
     }
 
+    //? if >= 26.1 {
+    public static void sendStatHud(ServerPlayer viewer, StatHudPayload payload) {
+        NetworkHandlerServer.sendPacket(viewer, payload);
+    }
+    //?}
     public static void sendPlayerInvisible(UUID uuid, long timestamp) {
         SimplePackets.PLAYER_INVISIBLE.sendToAllClients(List.of(uuid.toString(), String.valueOf(timestamp)));
     }

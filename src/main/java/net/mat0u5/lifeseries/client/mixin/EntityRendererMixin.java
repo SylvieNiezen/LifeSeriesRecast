@@ -27,6 +27,12 @@ import net.minecraft.world.scores.Objective;
 import net.minecraft.world.scores.ReadOnlyScoreInfo;
 import net.minecraft.world.scores.Scoreboard;
 import org.spongepowered.asm.mixin.injection.Redirect;
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import net.mat0u5.lifeseries.client.render.StatHudRenderer;
 //?}
 //? if forge
 //import net.minecraftforge.client.event.RenderNameTagEvent;
@@ -67,4 +73,12 @@ public class EntityRendererMixin<T extends Entity, S extends EntityRenderState> 
         return original;
     }
 //?}
+    //? if >= 26.1 {
+    @Inject(method = "submit(Lnet/minecraft/client/renderer/entity/state/EntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/CameraRenderState;)V", at = @At("TAIL"))
+    private void lifeseries$renderStatHud(EntityRenderState state, PoseStack poseStack, SubmitNodeCollector collector, CameraRenderState camera, CallbackInfo ci) {
+        if (state instanceof IEntityRenderState accessor && accessor.ml$getEntity() instanceof Player player) {
+            StatHudRenderer.render(player, state, poseStack, collector, camera);
+        }
+    }
+    //?}
 }
