@@ -232,6 +232,7 @@ public class LifeSeriesNetworkHandlerClient implements RegistrableClient {
                 RenderUtils.setScreen(new net.mat0u5.lifeseries.client.gui.other.SizeControlScreen());
             }
         });
+        SimplePackets.PURPLE_TINT.setClientReceive(payload -> net.mat0u5.lifeseries.client.render.PurpleTint.keepAlive());
         //?}
         SimplePackets.SELECT_SEASON.setClientReceive(payload -> {
             if (!LifeSeries.modDisabled()) {

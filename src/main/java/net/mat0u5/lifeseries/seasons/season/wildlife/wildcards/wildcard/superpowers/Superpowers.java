@@ -29,7 +29,7 @@ public enum Superpowers {
     SUPERSPEED,
     NECROMANCY
     //? if >= 26.1 {
-    , STAT, SIZE_CONTROL, ARSONIST
+    , STAT, SIZE_CONTROL, ARSONIST, ANTI_GRAVITY
     //?}
     ;
 
@@ -50,6 +50,7 @@ public enum Superpowers {
         if (this == STAT) return new Stat(player);
         if (this == SIZE_CONTROL) return new SizeControl(player);
         if (this == ARSONIST) return new Arsonist(player);
+        if (this == ANTI_GRAVITY) return new AntiGravity(player);
         //?}
         //? if >= 1.20.3 {
         if (this == TIME_CONTROL) return new TimeControl(player);

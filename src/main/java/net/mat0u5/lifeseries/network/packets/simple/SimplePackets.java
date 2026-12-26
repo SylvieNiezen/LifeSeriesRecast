@@ -81,6 +81,7 @@ public class SimplePackets {
     public static final SimpleEmptyPacket SIZE_CONTROL_MENU = new SimpleEmptyPacket("SIZE_CONTROL_MENU");
     public static final SimpleStringPacket SIZE_CONTROL_SIZE = new SimpleStringPacket("SIZE_CONTROL_SIZE");
     public static final SimpleEmptyPacket ARSONIST_HOLD = new SimpleEmptyPacket("ARSONIST_HOLD");
+    public static final SimpleEmptyPacket PURPLE_TINT = new SimpleEmptyPacket("PURPLE_TINT");
     public static final SimpleEmptyPacket TOGGLE_TIMER = new SimpleEmptyPacket("TOGGLE_TIMER");
     public static final SimpleEmptyPacket PAST_LIFE_CHOOSE_TWIST = new SimpleEmptyPacket("PAST_LIFE_CHOOSE_TWIST");
     public static final SimpleEmptyPacket TRIVIA_ALL_WRONG = new SimpleEmptyPacket("TRIVIA_ALL_WRONG");
