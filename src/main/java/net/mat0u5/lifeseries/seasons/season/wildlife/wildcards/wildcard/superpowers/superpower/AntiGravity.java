@@ -6,13 +6,15 @@ import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.superpow
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.superpowers.Superpowers;
 import net.mat0u5.lifeseries.utils.interfaces.IPlayer;
 import net.mat0u5.lifeseries.utils.other.IdentifierHelper;
-import net.mat0u5.lifeseries.utils.player.PlayerUtils;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -24,9 +26,13 @@ public class AntiGravity extends Superpower {
     private static final long MAX_MILLIS = 10000;
 
     private static class Lifted {
+        final LivingEntity entity;
         final double startY;
         long until;
-        Lifted(double startY) { this.startY = startY; }
+        Lifted(LivingEntity entity) {
+            this.entity = entity;
+            this.startY = entity.getY();
+        }
     }
 
     private final Map<UUID, Lifted> lifted = new HashMap<>();
@@ -64,29 +70,33 @@ public class AntiGravity extends Superpower {
         }
         SimplePackets.PURPLE_TINT.sendToClient(owner);
 
-        for (ServerPlayer target : PlayerUtils.getAllPlayers()) {
-            if (target == owner || target.isSpectator() || !((IPlayer) target).ls$isAlive()) continue;
-            boolean inside = target.level() == owner.level() && target.distanceToSqr(owner) <= RADIUS * RADIUS;
-            Lifted state = lifted.get(target.getUUID());
-            if (inside) {
-                if (state == null) {
-                    state = new Lifted(target.getY());
-                    lifted.put(target.getUUID(), state);
-                }
-                state.until = Math.min(now + LINGER_MILLIS, endsAt);
-            }
-            if (state == null) continue;
-            if (now >= state.until) {
+        // Add or refresh everyone inside the radius
+        for (LivingEntity target : owner.level().getEntitiesOfClass(LivingEntity.class, owner.getBoundingBox().inflate(RADIUS))) {
+            if (target == owner || target.distanceToSqr(owner) > RADIUS * RADIUS || !canAffect(target)) continue;
+            lifted.computeIfAbsent(target.getUUID(), uuid -> new Lifted(target)).until = Math.min(now + LINGER_MILLIS, endsAt);
+        }
+
+        // Apply to all tracked targets, including those that have just left
+        for (Lifted state : new ArrayList<>(lifted.values())) {
+            LivingEntity target = state.entity;
+            if (now >= state.until || target.isRemoved() || !canAffect(target)) {
                 restoreGravity(target);
                 lifted.remove(target.getUUID());
                 continue;
             }
             affect(target, state);
-            SimplePackets.PURPLE_TINT.sendToClient(target);
+            if (target instanceof ServerPlayer player) SimplePackets.PURPLE_TINT.sendToClient(player);
         }
     }
 
-    private void affect(ServerPlayer target, Lifted state) {
+    // Players and mobs, but not things like armour stands
+    private boolean canAffect(LivingEntity target) {
+        if (!target.isAlive()) return false;
+        if (target instanceof ServerPlayer player) return !player.isSpectator() && ((IPlayer) player).ls$isAlive();
+        return target instanceof Mob;
+    }
+
+    private void affect(LivingEntity target, Lifted state) {
         // Short durations, so both effects wear off by themselves
         target.addEffect(new MobEffectInstance(MobEffects.SLOWNESS, 5, 0, false, false, true));
         double height = target.getY() - state.startY;
@@ -109,15 +119,13 @@ public class AntiGravity extends Superpower {
         }
     }
 
-    private void restoreGravity(ServerPlayer target) {
+    private void restoreGravity(LivingEntity target) {
         AttributeInstance gravity = target.getAttribute(Attributes.GRAVITY);
         if (gravity != null) gravity.removeModifier(IdentifierHelper.lifeseries("anti_gravity"));
     }
 
     private void stopField() {
-        for (ServerPlayer target : PlayerUtils.getAllPlayers()) {
-            if (lifted.containsKey(target.getUUID())) restoreGravity(target);
-        }
+        lifted.values().forEach(state -> restoreGravity(state.entity));
         lifted.clear();
         active = false;
     }
