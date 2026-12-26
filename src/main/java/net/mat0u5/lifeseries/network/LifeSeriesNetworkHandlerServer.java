@@ -180,6 +180,21 @@ public class LifeSeriesNetworkHandlerServer implements RegistrableServer {
         SimplePackets.TRANSCRIPT.setServerReceive((player, payload) -> {
             ((IPlayer) player).ls$message(SessionTranscript.getTranscriptMessage());
         });
+        //? if >= 26.1 {
+        SimplePackets.SIZE_CONTROL_SIZE.setServerReceive((player, payload) -> {
+            if (LifeSeries.isSeason(Seasons.WILD_LIFE) && ((IPlayer) player).ls$isAlive()
+                    && SuperpowersWildcard.getSuperpowerInstance(player) instanceof net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.superpowers.superpower.SizeControl sizeControl) {
+                sizeControl.selectSize(payload.value());
+            }
+        });
+        //?}
+        SimplePackets.ARSONIST_HOLD.setServerReceive((player, payload) -> {
+            var power = SuperpowersWildcard.getSuperpowerInstance(player);
+            if (power instanceof net.mat0u5.lifeseries.seasons.season
+                    .wildlife.wildcards.wildcard.superpowers.superpower.Arsonist a) {
+                a.hold();
+            }
+        });
         SimplePackets.SELECTED_WILDCARD.setServerReceive((player, payload) -> {
             if (PermissionManager.isAdmin(player)) {
                 Wildcards wildcard = Wildcards.getFromString(payload.value());
@@ -610,8 +625,8 @@ public class LifeSeriesNetworkHandlerServer implements RegistrableServer {
     }
 
     public static Component getDisconnectClientText() {
-        return Component.literal("You must have the §2Life Series mod\n§l installed on the client§r§r§f to play "+currentSeason.getSeason().getName()+"!\n").append(
-                Component.literal("§9§nThe Life Series mod is available on Modrinth."));
+        return Component.literal("You must have the Ãƒâ€šÃ‚Â§2Life Series mod\nÃƒâ€šÃ‚Â§l installed on the clientÃƒâ€šÃ‚Â§rÃƒâ€šÃ‚Â§rÃƒâ€šÃ‚Â§f to play "+currentSeason.getSeason().getName()+"!\n").append(
+                Component.literal("Ãƒâ€šÃ‚Â§9Ãƒâ€šÃ‚Â§nThe Life Series mod is available on Modrinth."));
     }
 
     public static void sideTitle(ServerPlayer player, Component text) {

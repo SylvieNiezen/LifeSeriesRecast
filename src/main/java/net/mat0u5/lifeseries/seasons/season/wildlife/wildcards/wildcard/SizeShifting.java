@@ -85,6 +85,10 @@ public class SizeShifting extends Wildcard {
 
     public static void resetSizesTick(boolean isActive) {
         for (ServerPlayer player : PlayerUtils.getAllPlayers()) {
+            //? if >= 26.1 {
+            if (!player.isSpectator() && net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.superpowers.SuperpowersWildcard
+                    .hasActivePower(player, net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.superpowers.Superpowers.SIZE_CONTROL)) continue;
+            //?}
             boolean isWatcher = ((IPlayer) player).ls$isWatcher();
             boolean isDeadSpectator = player.isSpectator() && ((IPlayer) player).ls$isDead();
             if (!isActive || isDeadSpectator || isWatcher) {

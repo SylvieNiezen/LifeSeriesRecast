@@ -226,6 +226,13 @@ public class LifeSeriesNetworkHandlerClient implements RegistrableClient {
         SimplePackets.SESSION_STATUS.setClientReceive(payload -> {
             LifeSeriesClient.clientSessionStatus = SessionStatus.getSessionName(payload.value());
         });
+        //? if >= 26.1 {
+        SimplePackets.SIZE_CONTROL_MENU.setClientReceive(payload -> {
+            if (!LifeSeries.modDisabled()) {
+                RenderUtils.setScreen(new net.mat0u5.lifeseries.client.gui.other.SizeControlScreen());
+            }
+        });
+        //?}
         SimplePackets.SELECT_SEASON.setClientReceive(payload -> {
             if (!LifeSeries.modDisabled()) {
                 RenderUtils.setScreen(new ChooseSeasonScreen(!payload.value().isEmpty()));

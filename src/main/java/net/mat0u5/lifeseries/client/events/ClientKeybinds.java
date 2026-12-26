@@ -22,6 +22,12 @@ public class ClientKeybinds {
         while (superpower != null && superpower.consumeClick()) {
             LifeSeriesNetworkHandlerClient.pressSuperpowerKey();
         }
+        //? if >= 26.1 {
+        // Lets hold-to-use powers know the key is still down
+        if (superpower != null && superpower.isDown() && net.minecraft.client.Minecraft.getInstance().player != null) {
+            net.mat0u5.lifeseries.network.packets.simple.SimplePackets.ARSONIST_HOLD.sendToServer();
+        }
+        //?}
         while (runCommand != null && runCommand.consumeClick() && VersionControl.isDevVersion()) {
             LifeSeriesNetworkHandlerClient.pressRunCommandKey();
         }
