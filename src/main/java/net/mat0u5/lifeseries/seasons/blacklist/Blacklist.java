@@ -2,6 +2,7 @@ package net.mat0u5.lifeseries.seasons.blacklist;
 
 import net.mat0u5.lifeseries.LifeSeries;
 import net.mat0u5.lifeseries.seasons.season.Seasons;
+import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.AttributeSwap;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.superpowers.Superpowers;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.superpowers.SuperpowersWildcard;
 import net.mat0u5.lifeseries.utils.other.IdentifierHelper;
@@ -141,8 +142,9 @@ public class Blacklist {
         for (String itemId : loadItemBlacklist()) {
             try {
                 List<Item> resolved = RegistryUtils.resolveItems(itemId);
-                newList.addAll(resolved);
                 for (Item item : resolved) {
+                    if (AttributeSwap.shouldTemporarilyUnban(item)) continue;
+                    newList.add(item);
                     newListIdentifier.add(BuiltInRegistries.ITEM.getKey(item));
                 }
             } catch (Exception e) {

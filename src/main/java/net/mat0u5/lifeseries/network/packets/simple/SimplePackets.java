@@ -8,6 +8,7 @@ public class SimplePackets {
     public static final SimpleStringListPacket SEASON_INFO = new SimpleStringListPacket("SEASON_INFO");
     public static final SimpleStringListPacket MORPH = new SimpleStringListPacket("MORPH");
     public static final SimpleStringListPacket HUNGER_NON_EDIBLE = new SimpleStringListPacket("HUNGER_NON_EDIBLE");
+    public static final SimpleStringListPacket ATTRIBUTE_SWAP_DATA = new SimpleStringListPacket("ATTRIBUTE_SWAP_DATA");
     public static final SimpleStringListPacket SKYCOLOR = new SimpleStringListPacket("SKYCOLOR");
     public static final SimpleStringListPacket FOGCOLOR = new SimpleStringListPacket("FOGCOLOR");
     public static final SimpleStringListPacket CLOUDCOLOR = new SimpleStringListPacket("CLOUDCOLOR");

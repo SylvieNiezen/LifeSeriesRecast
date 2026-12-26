@@ -50,6 +50,14 @@ import net.minecraft.world.level.block.state.BlockState;
 //? if >= 26.4 {
 import net.mat0u5.lifeseries.seasons.season.doublelife.DoubleLife;
 import net.mat0u5.lifeseries.seasons.util.WatcherManager;
+import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.AttributeSwap;
+import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.AttributeSwapProfileRegistry;
+import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.AttributeSwapShuffleManager;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.effect.MobEffects;
 import static net.mat0u5.lifeseries.LifeSeries.currentSeason;
 //?}
 
@@ -67,6 +75,29 @@ public abstract class LivingEntityMixin {
         if (currentSeason instanceof DoubleLife doubleLife && (Object) this instanceof ServerPlayer serverPlayer)  {
             if (WatcherManager.isWatcher(serverPlayer)) return;
             doubleLife.canFoodHeal(serverPlayer, cir);
+        }
+    }
+
+    @Inject(method = "tick", at = @At("TAIL"))
+    private void attributeSwapWaterBreathing(CallbackInfo ci) {
+        if (LifeSeries.isClientOrDisabled() || !AttributeSwap.isEnabled()) return;
+        LivingEntity entity = (LivingEntity) (Object) this;
+        if (!(entity instanceof ServerPlayer player)) return;
+
+        ItemStack headItem = player.getItemBySlot(EquipmentSlot.HEAD);
+        if (headItem.isEmpty()) return;
+
+        Identifier itemId = BuiltInRegistries.ITEM.getKey(headItem.getItem());
+        AttributeSwapProfileRegistry.ItemProfile assignedProfile =
+                AttributeSwapShuffleManager.getAssignedProfile(itemId);
+        if (assignedProfile == null || !assignedProfile.turtleHelmetWaterBreathing()) return;
+
+        boolean inBubbleColumn = player.level().getBlockState(player.blockPosition()).is(Blocks.BUBBLE_COLUMN);
+        if (!player.isUnderWater() || inBubbleColumn) {
+            MobEffectInstance currentWaterBreathing = player.getEffect(MobEffects.WATER_BREATHING);
+            if (currentWaterBreathing == null || currentWaterBreathing.getDuration() < 200) {
+                player.addEffect(new MobEffectInstance(MobEffects.WATER_BREATHING, 200, 0, true, false, false));
+            }
         }
     }
     //?}

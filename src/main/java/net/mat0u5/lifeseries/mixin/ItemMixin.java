@@ -7,6 +7,11 @@ import net.mat0u5.lifeseries.seasons.season.wildlife.WildLife;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.WildcardManager;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.Wildcards;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.Hunger;
+//? if >= 26.4 {
+import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.AttributeSwap;
+import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.AttributeSwapComponentHandler;
+import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.AttributeSwapClientData;
+//?}
 import net.mat0u5.lifeseries.utils.interfaces.LifeSeriesClientAccessor;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.Item;
@@ -71,22 +76,60 @@ public abstract class ItemMixin {
                 hungerActive = true;
             }
         }
-        if (hungerActive) {
+        boolean attributeSwapActive = false;
+        //? if >= 26.4 {
+        if (isLogicalSide) {
+            attributeSwapActive = currentSeason instanceof WildLife && AttributeSwap.isEnabled();
+        } else if (LifeSeries.hasClient()) {
+            LifeSeriesClientAccessor clientAccessor = LifeSeries.getClientAccessor();
+            attributeSwapActive = clientAccessor != null
+                    && clientAccessor.getCurrentSeason() == Seasons.WILD_LIFE
+                    && AttributeSwapClientData.isActive();
+        }
+        //?}
+
+        if (hungerActive || attributeSwapActive) {
             //? if <= 1.21.11 {
             /*Item item = (Item) (Object) this;
              *///?} else {
             ItemStack itemStack = (ItemStack) (Object) this;
             Item item = itemStack.getItem();
             //?}
-            if (!Hunger.nonEdible.contains(item)) {
+
+            if (hungerActive && !Hunger.nonEdible.contains(item)) {
                 //? if <= 1.21.11 {
                 /*PatchedDataComponentMap components = new PatchedDataComponentMap(normalComponents());
                 *///?} else {
                 PatchedDataComponentMap components = normalComponents();
                 //?}
                 Hunger.defaultFoodComponents(item, components);
+
+                //? if >= 26.4 {
+                if (attributeSwapActive) {
+                    components = new PatchedDataComponentMap(components);
+                    if (isLogicalSide) {
+                        AttributeSwapComponentHandler.apply(itemStack, components);
+                    } else {
+                        AttributeSwapComponentHandler.applyClient(itemStack, components);
+                    }
+                }
+                //?}
+
+                cir.setReturnValue(components);
+                return;
+            }
+
+            //? if >= 26.4 {
+            if (attributeSwapActive) {
+                PatchedDataComponentMap components = new PatchedDataComponentMap(normalComponents());
+                if (isLogicalSide) {
+                    AttributeSwapComponentHandler.apply(itemStack, components);
+                } else {
+                    AttributeSwapComponentHandler.applyClient(itemStack, components);
+                }
                 cir.setReturnValue(components);
             }
+            //?}
         }
     }
     //?}

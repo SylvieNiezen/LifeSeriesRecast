@@ -3,6 +3,7 @@ package net.mat0u5.lifeseries.client.network;
 import com.google.auto.service.AutoService;
 import io.netty.buffer.Unpooled;
 import net.mat0u5.lifeseries.LifeSeries;
+import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.AttributeSwapClientData;
 import net.mat0u5.lifeseries.client.utils.ClientSeasonChanger;
 import net.mat0u5.lifeseries.client.LifeSeriesClient;
 import net.mat0u5.lifeseries.client.compatibilities.VoicechatClient;
@@ -148,6 +149,7 @@ public class LifeSeriesNetworkHandlerClient implements RegistrableClient {
             MorphComponent newComponent = MorphManager.setFromPacket(morphUUID, morphType);
             Morph.clientTick(newComponent);
         });
+        SimplePackets.ATTRIBUTE_SWAP_DATA.setClientReceive(payload -> AttributeSwapClientData.receive(payload.value()));
         SimplePackets.HUNGER_NON_EDIBLE.setClientReceive(payload -> {
             Hunger.nonEdible.clear();
             for (String entryId : payload.value()) {
