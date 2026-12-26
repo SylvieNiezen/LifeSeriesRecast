@@ -22,7 +22,8 @@ public enum Wildcards {
     EMPTY,
     GRAVITY_SWAP,
     PLAYER_SWAP,
-    PET_SNAILS;
+    PET_SNAILS,
+    ATTRIBUTE_SWAP;
 ;
 
 
@@ -41,6 +42,7 @@ public enum Wildcards {
         if (this == GRAVITY_SWAP) return new GravitySwap();
         if (this == PLAYER_SWAP) return new PlayerSwap();
         if (this == PET_SNAILS) return new PetSnails();
+        if (this == ATTRIBUTE_SWAP) return new AttributeSwap();
         return null;
     }
 

@@ -36,6 +36,13 @@ import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.commands.arguments.coordinates.Vec3Argument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
+import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.AttributeSwapShuffleManager;
+import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.AttributeSwapProfileRegistry;
+import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.AttributeSwapItemRegistry;
+import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.AttributeSwap;
 import net.minecraft.world.phys.Vec3;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.GravitySwap;
 import net.minecraft.network.chat.Component;
@@ -103,6 +110,36 @@ public class WildLifeCommands extends CustomCommand {
                     .executes(context -> chooseWildcard(
                         context.getSource())
                     )
+                )
+                .then(literal("attributes")
+                    .executes(context -> inspectAttributeSwapItem(context.getSource(), null))
+                    //? if >= 26.4 {
+                    .then(literal("received")
+                        .then(argument("item", greedyStringArg())
+                            .executes(context -> inspectAttributeSwapReceived(
+                                context.getSource(), parseAttributeSwapItemId(StringArgumentType.getString(context, "item")))
+                            )
+                        )
+                    )
+                    .then(argument("item", greedyStringArg())
+                        .executes(context -> inspectAttributeSwapItem(
+                            context.getSource(), parseAttributeSwapItemId(StringArgumentType.getString(context, "item")))
+                        )
+                    )
+                    //?} else {
+                    .then(argument("item", stringArg())
+                        .executes(context -> inspectAttributeSwapItem(
+                            context.getSource(), Identifier.tryParse(StringArgumentType.getString(context, "item")))
+                        )
+                    )
+                    .then(literal("received")
+                        .then(argument("item", stringArg())
+                            .executes(context -> inspectAttributeSwapReceived(
+                                context.getSource(), Identifier.tryParse(StringArgumentType.getString(context, "item")))
+                            )
+                        )
+                    )
+                    //?}
                 )
                 .then(literal("effect")
                         .then(literal("dots")
@@ -996,6 +1033,95 @@ public class WildLifeCommands extends CustomCommand {
 
         sendCommandFeedback(source, ModifiableText.WILDLIFE_WILDCARD_ACTIVATE.get(wildcardName));
         return 1;
+    }
+
+
+    private static Identifier parseAttributeSwapItemId(String input) {
+        if (input == null || !input.contains(":")) return null;
+        return Identifier.tryParse(input.trim());
+    }
+
+    private int inspectAttributeSwapItem(CommandSourceStack source, Identifier itemIdInput) {
+        if (checkBanned(source)) return -1;
+        if (!AttributeSwap.isEnabled()) {
+            sendCommandFailure(source, Component.literal("Attribute Swap is not active."));
+            return -1;
+        }
+
+        Identifier itemId = itemIdInput;
+        if (itemId == null) {
+            ServerPlayer player = source.getPlayer();
+            if (player == null) {
+                sendCommandFailure(source, Component.literal("Hold an item in your main hand, or provide a namespaced item ID."));
+                return -1;
+            }
+            ItemStack held = player.getMainHandItem();
+            if (held.isEmpty()) {
+                sendCommandFailure(source, Component.literal("You are not holding an item in your main hand."));
+                return -1;
+            }
+            itemId = BuiltInRegistries.ITEM.getKey(held.getItem());
+        }
+        if (itemId == null) {
+            sendCommandFailure(source, Component.literal("That is not a valid item registry ID."));
+            return -1;
+        }
+
+        AttributeSwapProfileRegistry.ItemProfile original = AttributeSwapProfileRegistry.getProfile(itemId);
+        AttributeSwapProfileRegistry.ItemProfile assigned = AttributeSwapShuffleManager.getAssignedProfile(itemId);
+        if (original == null || assigned == null) {
+            sendCommandFailure(source, Component.literal("That item is not part of the Attribute Swap item pool: " + itemId));
+            return -1;
+        }
+
+        sendCommandFeedbackQuiet(source, Component.literal("Attribute Swap inspection — " + itemId));
+        sendCommandFeedbackQuiet(source, Component.literal("Original profile: " + formatAttributeSwapProfile(original)));
+        sendCommandFeedbackQuiet(source, Component.literal("Assigned profile: " + formatAttributeSwapProfile(assigned)));
+        sendCommandFeedbackQuiet(source, Component.literal("Player tooltip reveal: " + (AttributeSwap.areAttributesRevealed() ? "visible" : "hidden")));
+        return 1;
+    }
+
+    private int inspectAttributeSwapReceived(CommandSourceStack source, Identifier sourceId) {
+        if (checkBanned(source)) return -1;
+        if (!AttributeSwap.isEnabled()) {
+            sendCommandFailure(source, Component.literal("Attribute Swap is not active."));
+            return -1;
+        }
+        if (sourceId == null || AttributeSwapProfileRegistry.getProfile(sourceId) == null) {
+            sendCommandFailure(source, Component.literal("That item is not in the Attribute Swap profile registry: " + sourceId));
+            return -1;
+        }
+
+        List<String> targets = new ArrayList<>();
+        for (var assignment : AttributeSwapShuffleManager.getAllAssignments().entrySet()) {
+            if (assignment.getValue().id().equals(sourceId)) {
+                targets.add(assignment.getKey().toString());
+            }
+        }
+        targets.sort(String::compareTo);
+        sendCommandFeedbackQuiet(source, Component.literal("Items currently assigned the " + sourceId + " profile:"));
+        if (targets.isEmpty()) {
+            sendCommandFeedbackQuiet(source, Component.literal("None."));
+        } else {
+            sendCommandFeedbackQuiet(source, Component.literal(String.join(", ", targets)));
+        }
+        return 1;
+    }
+
+    private static String formatAttributeSwapProfile(AttributeSwapProfileRegistry.ItemProfile profile) {
+        String slot = profile.equippable() == null ? "none" : profile.equippable().slot().toString();
+        String armor = profile.armorModifiers() == null ? "none" : profile.armorModifiers().toString();
+        String tool = profile.tool() == null ? "none" : profile.tool().toString();
+        return "source=" + profile.id()
+                + ", category=" + profile.category()
+                + ", maxDurability=" + profile.maxDurability()
+                + ", equipmentSlot=" + slot
+                + ", armorModifiers=" + armor
+                + ", tool=" + tool
+                + ", glider=" + profile.glider()
+                + ", blocking=" + (profile.blocking() != null)
+                + ", turtleWaterBreathing=" + profile.turtleHelmetWaterBreathing()
+                + ", deathProtection=" + (profile.deathProtection() != null);
     }
 
     public int listWildcards(CommandSourceStack source) {

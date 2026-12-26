@@ -542,6 +542,20 @@ public class WildLifeConfig extends SeasonConfig {
         .description("Maximum time between player swapping with others in seconds.")
         .group("season.playerswap");
 
+        //Attribute Swap
+        public final ConfigHeader GROUP_ATTRIBUTESWAP = ConfigHeader.register(this, "group_attributeswap", "Attribute Swap")
+        .group("season.attributeswap").groupHeader(true);
+
+        public final ConfigurableValue<Integer> WILDCARD_ATTRIBUTESWAP_SWAP_MINUTES = ConfigurableValue.register(this, "wildcard_attributeswap_swap_minutes", 60)
+        .name("Time Between Swaps")
+        .description("Time between attribute reshuffles in minutes.")
+        .group("season.attributeswap");
+
+        public final ConfigurableValue<Integer> WILDCARD_ATTRIBUTESWAP_REVEAL_DELAY = ConfigurableValue.register(this, "wildcard_attributeswap_reveal_delay", 1800, ConfigTypes.SECONDS)
+        .name("Reveal Delay")
+        .description("Time after each swap before tooltips are revealed, in seconds.")
+        .group("season.attributeswap");
+
     public WildLifeConfig() {
         super(Seasons.WILD_LIFE);
         removeEntry(NO_SEASON_SPECIFIC);

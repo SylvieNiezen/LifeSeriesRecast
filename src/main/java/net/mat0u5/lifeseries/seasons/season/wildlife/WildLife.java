@@ -76,6 +76,8 @@ public class WildLife extends Season {
         Snails.loadSnailNames();
         WildLifeTriviaHandler.initializeItemSpawner();
         PreBuiltSnailSkins.initialize();
+        AttributeSwapItemRegistry.initialize();
+        AttributeSwapProfileRegistry.initialize();
     }
 
     @Override

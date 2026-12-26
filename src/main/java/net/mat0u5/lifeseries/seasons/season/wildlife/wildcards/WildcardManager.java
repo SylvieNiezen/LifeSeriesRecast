@@ -96,6 +96,8 @@ public class WildcardManager {
     }
 
     public static void onPlayerFinishJoining(ServerPlayer player) {
+        AttributeSwap.syncClientData(player);
+        AttributeSwap.removeInvalidEquippedArmor(player);
         if (isActiveWildcard(Wildcards.SUPERPOWERS) && !SuperpowersWildcard.hasPower(player) && ((IPlayer) player).ls$isAlive()) {
             SuperpowersWildcard.rollRandomSuperpowers(new ArrayList<>(List.of(player)));
         }
