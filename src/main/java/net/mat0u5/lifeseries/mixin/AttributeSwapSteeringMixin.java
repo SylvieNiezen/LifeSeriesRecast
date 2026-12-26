@@ -10,6 +10,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
+@Mixin({Pig.class, Strider.class})
 @MixinEnvironment(type = MixinEnvironment.Env.MAIN)
 public abstract class AttributeSwapSteeringMixin {
     @Redirect(method = "getControllingPassenger",

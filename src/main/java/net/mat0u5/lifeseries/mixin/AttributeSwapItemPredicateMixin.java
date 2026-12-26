@@ -12,6 +12,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
+@Mixin(ItemPredicate.class)
 @MixinEnvironment(type = MixinEnvironment.Env.MAIN)
 public abstract class AttributeSwapItemPredicateMixin {
     @Redirect(method = "test(Lnet/minecraft/world/item/ItemInstance;)Z",
