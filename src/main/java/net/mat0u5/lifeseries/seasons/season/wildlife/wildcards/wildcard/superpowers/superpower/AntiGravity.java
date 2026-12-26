@@ -20,7 +20,7 @@ import java.util.Map;
 import java.util.UUID;
 
 public class AntiGravity extends Superpower {
-    private static final double RADIUS = 5.0;
+    private static final double RADIUS = 25.0;
     private static final double MAX_LIFT = 2.0;
     private static final long LINGER_MILLIS = 3000;
     private static final long MAX_MILLIS = 10000;
@@ -98,7 +98,7 @@ public class AntiGravity extends Superpower {
 
     private void affect(LivingEntity target, Lifted state) {
         // Short durations, so both effects wear off by themselves
-        target.addEffect(new MobEffectInstance(MobEffects.SLOWNESS, 5, 0, false, false, true));
+        target.addEffect(new MobEffectInstance(MobEffects.SLOWNESS, 5, 1, false, false, true));
         double height = target.getY() - state.startY;
         AttributeInstance gravity = target.getAttribute(Attributes.GRAVITY);
         boolean hovering = gravity != null && gravity.getModifier(IdentifierHelper.lifeseries("anti_gravity")) != null;
