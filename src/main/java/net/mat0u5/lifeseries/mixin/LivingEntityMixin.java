@@ -220,6 +220,19 @@ public abstract class LivingEntityMixin {
         return strength;
     }
 
+    //? if >= 26.1 {
+    // Arsonist: melee hits with any held item act like Fire Aspect I
+    @Inject(method = "hurtServer", at = @At("RETURN"))
+    private void arsonistFireAspect(ServerLevel level, DamageSource source, float amount, CallbackInfoReturnable<Boolean> cir) {
+        if (LifeSeries.isClientOrDisabled() || !cir.getReturnValueZ()) return;
+        if (source.getEntity() instanceof ServerPlayer attacker && source.getDirectEntity() == attacker &&
+                !attacker.getMainHandItem().isEmpty() &&
+                SuperpowersWildcard.hasActivePower(attacker, Superpowers.ARSONIST)) {
+            ((LivingEntity) (Object) this).igniteForSeconds(4);
+        }
+    }
+    //?}
+
     @Inject(method = "checkTotemDeathProtection", at = @At("HEAD"))
     private void stopFakeTotem(DamageSource source, CallbackInfoReturnable<Boolean> cir) {
         if (LifeSeries.modDisabled()) return;
