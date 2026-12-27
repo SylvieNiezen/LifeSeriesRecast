@@ -42,6 +42,10 @@ public class WildLifeConfig extends SeasonConfig {
             .name("Max Gravity (After Flip)")
             .description("The strongest upward pull, at the end of the flip, as a multiple of normal gravity. It can't go above 2, because the server would rubber-band players back.")
             .group("season.gravityswap");
+    public final ConfigurableValue<Boolean> WILDCARD_GRAVITYSWAP_FLIP_ITEMS = ConfigurableValue.register(this, "wildcard_gravityswap_flip_items", false)
+            .name("Flip Dropped Items")
+            .description("Whether dropped items fall upwards after the flip.")
+            .group("season.gravityswap");
  
  
     public static final List<String> BLACKLISTED_BLOCKS = List.of(

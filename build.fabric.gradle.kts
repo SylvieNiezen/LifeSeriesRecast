@@ -30,7 +30,7 @@ loom {
 		ideConfigGenerated(false)
 		runDir = "run/"
 		environment = "client"
-		programArgs("--username=Tester1")
+		programArgs("--username=Tester2")
 		configName = "Fabric Client"
 		if (isJbr) vmArg("-XX:+AllowEnhancedClassRedefinition")
 	}

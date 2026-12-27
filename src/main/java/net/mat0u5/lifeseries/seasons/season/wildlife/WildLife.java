@@ -323,6 +323,7 @@ public class WildLife extends Season {
         super.onPlayerDamage(player, source, amount);
         if (LifeSeries.isClientOrDisabled()) return;
         if (SuperpowersWildcard.hasActivatedPower(player, Superpowers.PLAYER_DISGUISE)) {
+            if (SuperpowersWildcard.getSuperpowerInstance(player) instanceof net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.superpowers.superpower.Disguise d) d.onTakeDamage();
             if (SuperpowersWildcard.getSuperpowerInstance(player) instanceof PlayerDisguise power) {
                 power.onTakeDamage();
             }

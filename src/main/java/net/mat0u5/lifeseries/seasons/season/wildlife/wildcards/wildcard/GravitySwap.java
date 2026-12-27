@@ -70,6 +70,9 @@ public class GravitySwap extends Wildcard {
     private static final Identifier MODIFIER_ID =
             Identifier.fromNamespaceAndPath("lifeseries", "gravity_swap");
 
+    // Dropped items currently falling upwards.
+    private final java.util.Set<net.minecraft.world.entity.item.ItemEntity> flippedItems = new java.util.HashSet<>();
+
     // Used by the command to find this wildcard.
     private static GravitySwap instance;
 
@@ -194,6 +197,9 @@ public class GravitySwap extends Wildcard {
             pityRespawned();
         }
 
+        if (multiplier < 0 && WildLifeConfig.get().WILDCARD_GRAVITYSWAP_FLIP_ITEMS.get()) liftItems();
+        else releaseItems();
+
         int serverTick = server.getTickCount();
 
         // Refresh players and mobs once a second.
@@ -218,6 +224,29 @@ public class GravitySwap extends Wildcard {
                 }
             }
         }
+    }
+
+    private void liftItems() {
+        for (ServerLevel level : server.getAllLevels()) {
+            for (Entity entity : level.getAllEntities()) {
+                if (!(entity instanceof net.minecraft.world.entity.item.ItemEntity item)) continue;
+                // Leave alone items that something else has already made weightless
+                if (item.isNoGravity() && !flippedItems.contains(item)) continue;
+                flippedItems.add(item);
+                item.setNoGravity(true);
+                var velocity = item.getDeltaMovement();
+                double up = Math.min(0.5, velocity.y + 0.04 * -multiplier);
+                item.setDeltaMovement(velocity.x, up, velocity.z);
+                item.setOnGround(false);
+                if (item.tickCount % 4 == 0) item.syncVelocity = true;
+            }
+        }
+        flippedItems.removeIf(Entity::isRemoved);
+    }
+
+    private void releaseItems() {
+        flippedItems.forEach(item -> item.setNoGravity(false));
+        flippedItems.clear();
     }
 
     private void performFlip() {
@@ -309,6 +338,7 @@ public class GravitySwap extends Wildcard {
     }
 
     private void removeFromAll() {
+        releaseItems();
         for (LivingEntity entity : affectedEntities()) {
             remove(entity, Attributes.GRAVITY);
             remove(entity, Attributes.FALL_DAMAGE_MULTIPLIER);

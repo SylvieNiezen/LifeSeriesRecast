@@ -85,6 +85,7 @@ public class WildcardManager {
                 Superpower power = SuperpowersWildcard.getSuperpowerInstance(onlinePlayer);
                 if (power != null) {
                     if (power instanceof PlayerDisguise playerDisguise) playerDisguise.sendDisguisePacket();
+                    if (power instanceof net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.superpowers.superpower.Disguise d) d.sendDisguisePacket();
                     if (power instanceof AstralProjection astralProjection) astralProjection.sendDisguisePacket();
                     if (power instanceof Invisibility invisibility) invisibility.sendInvisibilityPacket();
                 }
