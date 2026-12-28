@@ -1,3 +1,4 @@
+
 package net.mat0u5.lifeseries.mixin;
 
 import dev.kikugie.fletching_table.annotation.MixinEnvironment;
@@ -7,6 +8,7 @@ import net.mat0u5.lifeseries.entity.snail.Snail;
 import net.mat0u5.lifeseries.entity.triviabot.TriviaBot;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.superpowers.Superpowers;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.superpowers.SuperpowersWildcard;
+import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.superpowers.superpower.ChickenArmy;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.superpowers.superpower.SuperPunch;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.superpowers.superpower.WindCharge;
 import net.mat0u5.matlib.utils.world.ItemStackUtils;
@@ -72,7 +74,7 @@ public abstract class LivingEntityMixin {
     @Inject(method = "canHealNaturally", at = @At("HEAD"), cancellable = true)
     private void canFoodHeal(CallbackInfoReturnable<Boolean> cir) {
         if (LifeSeries.isClientOrDisabled()) return;
-        if (currentSeason instanceof DoubleLife doubleLife && (Object) this instanceof ServerPlayer serverPlayer)  {
+        if (currentSeason instanceof DoubleLife doubleLife && (Object) this instanceof ServerPlayer serverPlayer) {
             if (WatcherManager.isWatcher(serverPlayer)) return;
             doubleLife.canFoodHeal(serverPlayer, cir);
         }
@@ -181,7 +183,6 @@ public abstract class LivingEntityMixin {
     @Unique
     private DamageSource ls$lastDamageSource;
 
-
     //? if <= 1.21 {
     /*@Inject(method = "hurt", at = @At("HEAD"))
     private void captureDamageSource(DamageSource source, float amount, CallbackInfoReturnable<Boolean> cir) {
@@ -193,7 +194,6 @@ public abstract class LivingEntityMixin {
         this.ls$lastDamageSource = source;
     }
     //?}
-
 
     //? if <= 1.21 {
     /*@ModifyArg(method = "hurt", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;knockback(DDD)V"), index = 0)
@@ -231,6 +231,33 @@ public abstract class LivingEntityMixin {
             ((LivingEntity) (Object) this).igniteForSeconds(4);
         }
     }
+
+    // Chicken Army: retaliate against entities attacked by the owner,
+    // and against entities that successfully damage the owner.
+    @Inject(method = "hurtServer", at = @At("RETURN"))
+    private void chickenArmyCombat(ServerLevel level, DamageSource source, float amount,
+                                   CallbackInfoReturnable<Boolean> cir) {
+        if (LifeSeries.isClientOrDisabled() || !cir.getReturnValueZ()) {
+            return;
+        }
+
+        LivingEntity victim = (LivingEntity) (Object) this;
+        Entity attacker = source.getEntity();
+
+        if (attacker == null || attacker == victim) {
+            return;
+        }
+
+        // The owner successfully damaged a living entity.
+        if (attacker instanceof ServerPlayer attackingPlayer) {
+            ChickenArmy.onEntityAttacked(attackingPlayer, victim);
+        }
+
+        // A living entity successfully damaged the owner.
+          if (victim instanceof ServerPlayer victimPlayer) {
+            ChickenArmy.onPlayerAttackedByEntity(victimPlayer, attacker);
+        }
+    }
     //?}
 
     @Inject(method = "checkTotemDeathProtection", at = @At("HEAD"))
@@ -244,7 +271,6 @@ public abstract class LivingEntityMixin {
             entity.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
         }
     }
-
 
     //? if >= 1.21.9 {
     @Inject(method = "tick", at = @At("HEAD"))
@@ -268,6 +294,7 @@ public abstract class LivingEntityMixin {
             }
         }
     }
+
     @Inject(method = "hurtServer", at = @At("HEAD"))
     public void damageMannequin(ServerLevel level, DamageSource source, float amount, CallbackInfoReturnable<Boolean> cir) {
         LivingEntity entity = (LivingEntity) (Object) this;
@@ -284,7 +311,7 @@ public abstract class LivingEntityMixin {
     }
     //?}
 
-//? if forge || neoforge {
+    //? if forge || neoforge {
     /*//? if <= 1.21 {
     /^@Redirect(method = "travel", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/block/state/BlockState;getFriction(Lnet/minecraft/world/level/LevelReader;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/Entity;)F"))
     ^///?} else {
@@ -297,7 +324,7 @@ public abstract class LivingEntityMixin {
         }
         return instance.getFriction(levelReader, blockPos, thisEntity);
     }
-*///?} else {
+    *///?} else {
     //? if <= 1.21 {
     /*@Redirect(method = "travel", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/block/Block;getFriction()F"))
     *///?} else {
@@ -310,7 +337,7 @@ public abstract class LivingEntityMixin {
         }
         return instance.getFriction();
     }
-//?}
+    //?}
 
     //? if >= 26.1 {
     @Inject(method = "jumpFromGround", at = @At("TAIL"))

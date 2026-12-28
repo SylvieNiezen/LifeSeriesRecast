@@ -10,6 +10,7 @@ import net.mat0u5.lifeseries.seasons.season.secretlife.SecretKeeper;
 import net.mat0u5.lifeseries.seasons.season.secretlife.SecretLife;
 import net.mat0u5.lifeseries.seasons.season.wildlife.morph.MorphManager;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.snails.SnailSkins;
+import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.superpowers.superpower.ChickenArmy;
 import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.trivia.TriviaSkins;
 import net.mat0u5.lifeseries.seasons.session.SessionTranscript;
 import net.mat0u5.lifeseries.seasons.util.SeasonChanger;
@@ -178,6 +179,11 @@ public class Events {
         if (isExcludedPlayer(player)) return;
 
         if (!LifeSeries.isLogicalSide()) return;
+        //? if >= 26.1 {
+        if (source.getEntity() instanceof ServerPlayer attacker) {
+            ChickenArmy.onPlayerAttacked(attacker, player);
+        }
+        //?}
         currentSeason.onPlayerDeath(player, source);
         AdvancedDeathsManager.onPlayerDeath(player);
     }
@@ -248,6 +254,11 @@ public class Events {
         try {
             if (!LifeSeries.isLogicalSide()) return InteractionResult.PASS;
             if (player instanceof ServerPlayer serverPlayer) {
+                //? if >= 26.1 {
+                if (entity instanceof ServerPlayer targetPlayer) {
+                    ChickenArmy.onPlayerAttacked(serverPlayer, targetPlayer);
+                }
+                //?}
                 currentSeason.onAttackEntity(serverPlayer, serverPlayer.level(), entity);
             }
         } catch(Exception e) {
