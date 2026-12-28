@@ -29,7 +29,7 @@ public enum Superpowers {
     SUPERSPEED,
     NECROMANCY
     //? if >= 26.1 {
-    , STAT, SIZE_CONTROL, ARSONIST, ANTI_GRAVITY, GUIDED_SHULKER, PACIFY, DISGUISE, HEART_SIPHON
+    , STAT, SIZE_CONTROL, ARSONIST, ANTI_GRAVITY, GUIDED_SHULKER, PACIFY, DISGUISE, HEART_SIPHON, ZOMBIE_HORSE_SUMMONING
     //?}
     ;
 
@@ -54,6 +54,7 @@ public enum Superpowers {
         if (this == GUIDED_SHULKER) return new GuidedShulker(player);
         if (this == DISGUISE) return new Disguise(player);
         if (this == HEART_SIPHON) return new HeartSiphon(player);
+        if (this == ZOMBIE_HORSE_SUMMONING) return new ZombieHorseSummoning(player);
         //?}
         //? if >= 1.20.3 {
         if (this == TIME_CONTROL) return new TimeControl(player);

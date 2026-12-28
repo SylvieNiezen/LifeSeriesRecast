@@ -19,11 +19,11 @@ import java.util.List;
 
 public class HeartSiphon extends Superpower {
     private static final double RADIUS = 5.0;
-    private static final int CYCLE_TICKS = 20 * 20;   
-    private static final int WINDOW_TICKS = 5 * 20;   
+    private static final int CYCLE_TICKS = 10 * 20;   
+    private static final int WINDOW_TICKS = 3 * 20;   
     private static final int FLIGHT_TICKS = 10;       
-    private static final int MAX_DRAINS = 5;          
-    private static final float MAX_ABSORPTION = 8.0F; 
+    private static final int MAX_DRAINS = 10;          
+    private static final float MAX_ABSORPTION = 20.0F; 
 
     private static class Heart {
         final Vec3 start;
