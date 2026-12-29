@@ -452,7 +452,8 @@ public class Blacklist {
             }
             //? if >= 1.21.2 {
             if (ItemStackUtils.hasCustomComponentEntry(itemStack, "FlightSuperpower")) {
-                if (SuperpowersWildcard.hasActivePower(player, Superpowers.FLIGHT)) {
+                if (SuperpowersWildcard.hasActivePower(player, Superpowers.FLIGHT)
+                        || SuperpowersWildcard.hasActivePower(player, Superpowers.CROW_FLIGHT)) {
                     remove = false;
                 }
             }
