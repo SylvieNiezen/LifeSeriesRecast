@@ -612,6 +612,61 @@ public class WildLifeConfig extends SeasonConfig {
         new TriviaQuestionManager("./config/lifeseries/wildlife","hard-trivia.json");
     }
 
+    public final ConfigHeader GROUP_PASSIVEAGGRESSIVE = ConfigHeader.register(this, "group_passiveaggressive", "Passive Aggressive Mob Swap")
+            .group("season.passiveaggressive").groupHeader(true);
+    public final ConfigurableValue<Integer> PASSIVE_WOUND_TIME = ConfigurableValue.register(this, "passiveaggressive_wound_time", 600)
+            .name("Wound Time (Seconds)")
+            .description("How long the wound bleeds for")
+            .group("season.passiveaggressive");
+    public final ConfigurableValue<Integer> PASSIVE_BLOOD_TIME = ConfigurableValue.register(this, "passiveaggressive_blood_time", 60)
+            .name("Blood Time (Seconds)")
+            .description("How long blood stays on the ground")
+            .group("season.passiveaggressive");
+    public final ConfigHeader GROUP_COWBOSS = ConfigHeader.register(this, "group_cowboss", "Mother Cow")
+            .group("season.passiveaggressive.mothercow").groupHeader(true);
+    public final ConfigurableValue<Integer> COWBOSS_MAX_HEALTH = ConfigurableValue.register(this, "cowboss_max_health", 500)
+            .name("Mother Cow Health")
+            .description("How much health mommy has")
+            .group("season.passiveaggressive.mothercow");
+    public final ConfigurableValue<Integer> COWBOSS_IDLE_HEALING = ConfigurableValue.register(this, "cowboss_idle_healing", 5)
+            .name("Mother Cow Idle Healing")
+            .description("How much health mommy gets back every second once nothing has attacked her for 30 seconds.")
+            .group("season.passiveaggressive.mothercow");
+    public final ConfigurableValue<List<String>> COWBOSS_LOOT = ConfigurableValue.register(this, "cowboss_loot", List.of("enchanting_table 1", "totem_of_undying 1"), ConfigTypes.STRING_LIST)
+            .name("Mother Cow Loot")
+            .description("What Mother Cow drops. One entry per line: an item id and an amount, like 'enchanting_table 1' or 'ender_pearl 3-5'.")
+            .group("season.passiveaggressive.mothercow");
+    public final ConfigurableValue<String> COWBOSS_TITLE = ConfigurableValue.register(this, "cowboss_title", "Mother Cow is coming...")
+            .name("Summon Title")
+            .description("The title everyone sees when Mother Cow is summoned")
+            .group("season.passiveaggressive.mothercow");
+    public final ConfigurableValue<String> COWBOSS_SUBTITLE = ConfigurableValue.register(this, "cowboss_subtitle", "X: {x}  Y: {y}  Z: {z}")
+            .name("Summon Subtitle")
+            .description("The line under the title. {x}, {y}, and {z} become her spawn coordinate")
+            .group("season.passiveaggressive.mothercow");
+
+    public final ConfigurableValue<String> COWBOSS_DROP_MESSAGE = ConfigurableValue.register(this, "cowboss_drop_message", "#6#lTHE ENCHANTING TABLE HAS DROPPED!")
+            .name("Table Drop Message")
+            .description("Sent to everyone when Mother Cow's enchanting table lands.")
+            .group("season.passiveaggressive.mothercow");
+    public final ConfigurableValue<String> COWBOSS_PICKUP_MESSAGE = ConfigurableValue.register(this, "cowboss_pickup_message", "#6{player} has picked up the Enchanting Table")
+            .name("Table Pickup Message")
+            .description("Sent to everyone when someone picks the table up. {player} becomes the person who picked it up")
+            .group("season.passiveaggressive.mothercow");
+    public final ConfigurableValue<String> COWBOSS_HOLDER_WARNING = ConfigurableValue.register(this, "cowboss_holder_warning", "#cBe careful... if you hold this for too long you will be exposed.")
+            .name("Table Holder Warning")
+            .description("Sent only to the person who picks the table up.")
+            .group("season.passiveaggressive.mothercow");
+    public final ConfigurableValue<String> COWBOSS_LOCKED_MESSAGE = ConfigurableValue.register(this, "cowboss_locked_message", "#cYou can only use this during a session")
+            .name("Table Locked Message")
+            .description("Shown when someone tries to use or mine the table outside of a session.")
+            .group("season.passiveaggressive.mothercow");
+
+    public final ConfigurableValue<Integer> COWBOSS_HOARD_MINUTES = ConfigurableValue.register(this, "cowboss_hoard_minutes", 30)
+            .name("Table Hoard Time (Minutes)")
+            .description("How long someone can carry the table in one session, in total, before they start glowing.")
+            .group("season.passiveaggressive.mothercow");
+
     public static WildLifeConfig get() {
         return getActive(WildLifeConfig.class, WildLifeConfig::new);
     }

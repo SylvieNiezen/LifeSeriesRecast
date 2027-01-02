@@ -2,6 +2,10 @@ package net.mat0u5.lifeseries.client.registries;
 
 import net.mat0u5.lifeseries.LifeSeries;
 import net.mat0u5.lifeseries.client.entity.angrysnowman.AngrySnowmanRenderer;
+import net.mat0u5.lifeseries.client.entity.mothercow.CowHeadRenderer;
+import net.mat0u5.lifeseries.client.entity.mothercow.MotherCowRenderer;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.monster.warden.Warden;
 import net.mat0u5.lifeseries.client.entity.snail.SnailModel;
 import net.mat0u5.lifeseries.client.entity.snail.SnailRenderer;
 import net.mat0u5.lifeseries.client.entity.triviabot.TriviaBotModel;
@@ -11,6 +15,7 @@ import net.mat0u5.lifeseries.client.events.ClientKeybinds;
 import net.mat0u5.lifeseries.client.features.EntityRenderModifier;
 import net.mat0u5.lifeseries.client.features.LifeSkinsClient;
 import net.mat0u5.lifeseries.client.network.LifeSeriesNetworkHandlerClient;
+import net.mat0u5.lifeseries.client.particle.BloodParticle;
 import net.mat0u5.lifeseries.client.particle.TriviaSpiritParticle;
 import net.mat0u5.lifeseries.client.render.ClientRenderer;
 import net.mat0u5.lifeseries.client.utils.ClientSounds;
@@ -61,14 +66,22 @@ public class ClientRegistries {
 		TickRateSoundScaling.addEnableCondition(() -> (!LifeSeries.modFullyDisabled() && LifeSeries.isSeason(Seasons.WILD_LIFE)));
 		TickRateSoundScaling.excludeSound("block.beacon.deactivate", "wildlife_time_slow_down", "wildlife_time_speed_up");
 	}
+	@SuppressWarnings("unchecked")
+	private static EntityType<Warden> motherCowAsWarden() {
+		return (EntityType<Warden>) (EntityType<?>) MobRegistry.MOTHER_COW;
+	}
+
 	public static void registerRenderers() {
 		ClientRegistryEvents.ENTITY_RENDERER.register(() -> List.of(
 				new RenderableEntity<>(MobRegistry.SNAIL, SnailRenderer::new),
 				new RenderableEntity<>(MobRegistry.TRIVIA_BOT, TriviaBotRenderer::new),
-				new RenderableEntity<>(MobRegistry.ANGRY_SNOWMAN, AngrySnowmanRenderer::new)
+				new RenderableEntity<>(MobRegistry.ANGRY_SNOWMAN, AngrySnowmanRenderer::new),
+				new RenderableEntity<>(motherCowAsWarden(), MotherCowRenderer::new),
+				new RenderableEntity<>(MobRegistry.COW_HEAD, CowHeadRenderer::new)
 		));
 		ClientRegistryEvents.PARTICLE_PROVIDER.register(() -> List.of(
-				new ProvidedParticle<>(ParticleRegistry.TRIVIA_SPIRIT, new TriviaSpiritParticle.Provider())
+				new ProvidedParticle<>(ParticleRegistry.TRIVIA_SPIRIT, new TriviaSpiritParticle.Provider()),
+				new ProvidedParticle<>(ParticleRegistry.BLOOD, new BloodParticle.Provider())
 		));
 		ClientRegistryEvents.ENTITY_MODEL_LAYER_DEFINITION.register(() -> List.of(
 				new LayerDefinitionModel(SnailModel.SNAIL, SnailModel.getTexturedModelData()),

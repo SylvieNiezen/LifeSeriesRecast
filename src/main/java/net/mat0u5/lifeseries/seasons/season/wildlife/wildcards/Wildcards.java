@@ -23,7 +23,8 @@ public enum Wildcards {
     GRAVITY_SWAP,
     PLAYER_SWAP,
     PET_SNAILS,
-    ATTRIBUTE_SWAP;
+    ATTRIBUTE_SWAP,
+    PASSIVE_AGGRESSIVE_SWAP;
 ;
 
 
@@ -43,6 +44,7 @@ public enum Wildcards {
         if (this == PLAYER_SWAP) return new PlayerSwap();
         if (this == PET_SNAILS) return new PetSnails();
         if (this == ATTRIBUTE_SWAP) return new AttributeSwap();
+        if (this == PASSIVE_AGGRESSIVE_SWAP) return new PassiveAggressiveSwap();
         return null;
     }
 

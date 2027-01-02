@@ -6,6 +6,12 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import net.mat0u5.lifeseries.LifeSeries;
 import net.mat0u5.lifeseries.command.manager.CustomCommand;
 import net.mat0u5.lifeseries.config.modifiable.ModifiableText;
+import net.mat0u5.lifeseries.config.modifiable.ModifiableTextManager;
+import net.mat0u5.lifeseries.entity.mothercow.MotherCow;
+import net.mat0u5.lifeseries.registries.MobRegistry;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.EntitySpawnReason;
 import net.mat0u5.lifeseries.entity.snail.Snail;
 import net.mat0u5.lifeseries.network.LifeSeriesNetworkHandlerServer;
 import net.mat0u5.lifeseries.network.packets.simple.SimplePackets;
@@ -33,6 +39,7 @@ import net.mat0u5.matlib.utils.other.TextUtils;
 import net.mat0u5.matlib.utils.player.PermissionManager;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.arguments.EntityArgument;
+import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
 import net.minecraft.commands.arguments.coordinates.Vec3Argument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -64,7 +71,7 @@ public class WildLifeCommands extends CustomCommand {
     }
 
     public List<String> getAdminCommands() {
-        return List.of("wildcard", "snail", "superpower", "hunger", "mobswap");
+        return List.of("wildcard", "snail", "superpower", "hunger", "mobswap", "mothercow");
     }
 
     public List<String> getNonAdminCommands() {
@@ -162,6 +169,20 @@ public class WildLifeCommands extends CustomCommand {
                                         context.getSource())
                                 )
                         )
+                )
+        );
+        dispatcher.register(
+            literal("mothercow")
+                .requires(requireAdmin())
+                .then(literal("summon")
+                    .executes(context -> summonMotherCow(context.getSource(), null))
+                    .then(argument("pos", BlockPosArgument.blockPos())
+                        .executes(context -> summonMotherCow(context.getSource(),
+                            BlockPosArgument.getBlockPos(context, "pos")))
+                    )
+                )
+                .then(literal("remove")
+                    .executes(context -> removeMotherCow(context.getSource()))
                 )
         );
         dispatcher.register(
@@ -534,6 +555,55 @@ public class WildLifeCommands extends CustomCommand {
         return 1;
     }
 
+
+    public int summonMotherCow(CommandSourceStack source, BlockPos chosen) {
+        if (checkBanned(source)) return -1;
+
+        ServerLevel level = source.getLevel();
+        BlockPos pos = chosen == null ? inFrontOf(source) : chosen;
+        for (int i = 0; i < 64 && level.getBlockState(pos.below()).getCollisionShape(level, pos.below()).isEmpty(); i++) {
+            pos = pos.below();
+        }
+        if (MobRegistry.MOTHER_COW.spawn(level, pos, EntitySpawnReason.TRIGGERED) == null) {
+            sendCommandFailure(source, Component.literal("Mother Cow could not be summoned here."));
+            return -1;
+        }
+        String subtitle = WildLifeConfig.get().COWBOSS_SUBTITLE.get()
+                .replace("{x}", String.valueOf(pos.getX()))
+                .replace("{y}", String.valueOf(pos.getY()))
+                .replace("{z}", String.valueOf(pos.getZ()));
+        PlayerUtils.sendTitleWithSubtitleToPlayers(PlayerUtils.getAllPlayers(),
+                titleText(WildLifeConfig.get().COWBOSS_TITLE.get()), titleText(subtitle), 10, 80, 20);
+        return 1;
+    }
+
+    private static Component titleText(String text) {
+        return Component.literal(ModifiableTextManager.toMinecraftColorFormatting(text));
+    }
+
+    private static BlockPos inFrontOf(CommandSourceStack source) {
+        ServerPlayer player = source.getPlayer();
+        Vec3 origin = source.getPosition();
+        if (player != null) {
+            Vec3 look = player.getLookAngle();
+            origin = origin.add(new Vec3(look.x, 0.0, look.z).normalize().scale(8.0));
+        }
+        return BlockPos.containing(origin.x, origin.y + 4.0, origin.z);
+    }
+
+    public int removeMotherCow(CommandSourceStack source) {
+        if (checkBanned(source)) return -1;
+
+        int removed = 0;
+        for (ServerLevel level : source.getServer().getAllLevels()) {
+            for (MotherCow boss : level.getEntities(MobRegistry.MOTHER_COW, boss -> true)) {
+                boss.discard();
+                removed++;
+            }
+        }
+        sendCommandFeedback(source, Component.literal("Removed " + removed + " Mother Cow(s)."));
+        return removed;
+    }
 
     public int effectDots(CommandSourceStack source) {
         if (checkBanned(source)) return -1;

@@ -15,6 +15,8 @@
   "entity.lifeseries.snail": "Snail",
   "entity.lifeseries.triviabot": "Trivia Bot",
   "entity.lifeseries.angrysnowman": "Angry Snowman",
+  "entity.lifeseries.mother_cow": "Mother Cow",
+  "entity.lifeseries.cow_head": "Cow Head",
   "generator.lifeseries.simple_life": "Simple Life",
   "death.attack.scratch_attacked": "%1$s got scratch-attacked by %2$s"
 }

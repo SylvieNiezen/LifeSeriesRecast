@@ -1,5 +1,6 @@
 package net.mat0u5.lifeseries.seasons.season.wildlife;
 
+import net.mat0u5.lifeseries.entity.mothercow.MotherCow;
 import net.mat0u5.lifeseries.LifeSeries;
 import net.mat0u5.lifeseries.config.SeasonConfig;
 import net.mat0u5.lifeseries.config.modifiable.ModifiableText;
@@ -250,7 +251,7 @@ public class WildLife extends Season {
     public EventResult modifyEntityDrops(LivingEntity entity, DamageSource damageSource) {
         EventResult original = super.modifyEntityDrops(entity, damageSource);
         if (damageSource.getDirectEntity() instanceof Player) {
-            if (entity instanceof Warden || entity instanceof WitherBoss || entity instanceof EnderDragon) {
+            if (entity instanceof Warden && !(entity instanceof MotherCow) || entity instanceof WitherBoss || entity instanceof EnderDragon) {
                 //? if <= 1.21 {
                 /*entity.spawnAtLocation(Items.TOTEM_OF_UNDYING.getDefaultInstance());
                  *///?} else {

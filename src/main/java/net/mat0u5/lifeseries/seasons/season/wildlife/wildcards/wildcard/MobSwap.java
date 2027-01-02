@@ -1,6 +1,7 @@
 package net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard;
 
 import net.mat0u5.lifeseries.config.modifiable.ModifiableSound;
+import net.mat0u5.lifeseries.entity.mothercow.MotherCowAttacks;
 import net.mat0u5.lifeseries.entity.snail.Snail;
 import net.mat0u5.lifeseries.entity.triviabot.TriviaBot;
 import net.mat0u5.lifeseries.seasons.season.wildlife.WildLifeConfig;
@@ -265,6 +266,7 @@ public class MobSwap extends Wildcard {
                 if (entity instanceof Snail) return;
                 if (entity instanceof TriviaBot) return;
                 if (entity.hasCustomName()) return;
+                if (entity.entityTags().contains(MotherCowAttacks.HERD_TAG)) return;
                 toKill.add(entity);
             });
 
@@ -294,6 +296,7 @@ public class MobSwap extends Wildcard {
                 if (entity instanceof Snail) return;
                 if (entity instanceof TriviaBot) return;
                 if (entity.hasCustomName()) return;
+                if (entity.entityTags().contains(MotherCowAttacks.HERD_TAG)) return;
 
                 EntityType<?> randomMob = getRandomMob(progress, dangerThresholdMin, dangerThresholdMax);
                 if (randomMob != null) {
@@ -358,6 +361,7 @@ public class MobSwap extends Wildcard {
                 if (entity instanceof Snail) return;
                 if (entity instanceof TriviaBot) return;
                 if (entity.hasCustomName()) return;
+                if (entity.entityTags().contains(MotherCowAttacks.HERD_TAG)) return;
                 //? if <= 1.21.11 {
                 /*if (!entity.getTags().contains("mobswap")) return;
                 *///?} else {

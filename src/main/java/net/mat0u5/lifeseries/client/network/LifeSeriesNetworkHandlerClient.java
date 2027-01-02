@@ -149,6 +149,9 @@ public class LifeSeriesNetworkHandlerClient implements RegistrableClient {
             MorphComponent newComponent = MorphManager.setFromPacket(morphUUID, morphType);
             Morph.clientTick(newComponent);
         });
+        SimplePackets.MOB_ANIMATION.setClientReceive(payload -> {
+            Minecraft.getInstance().execute(() -> net.mat0u5.lifeseries.client.MobAnimationClient.receive(payload.value()));
+        });
         SimplePackets.ATTRIBUTE_SWAP_DATA.setClientReceive(payload -> AttributeSwapClientData.receive(payload.value()));
         SimplePackets.HUNGER_NON_EDIBLE.setClientReceive(payload -> {
             Hunger.nonEdible.clear();

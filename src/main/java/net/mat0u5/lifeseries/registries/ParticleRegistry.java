@@ -9,10 +9,12 @@ import java.util.List;
 
 public class ParticleRegistry {
     public static final SimpleParticleType TRIVIA_SPIRIT = new SimpleParticleType(false) {};
+    public static final SimpleParticleType BLOOD = new SimpleParticleType(false) {};
 
     public static void registerParticles() {
         CommonRegistryEvents.PARTICLE.register(() -> List.of(
-                new IdentifiedParticle(TRIVIA_SPIRIT, IdentifierHelper.lifeseries("trivia_spirit"))
+                new IdentifiedParticle(TRIVIA_SPIRIT, IdentifierHelper.lifeseries("trivia_spirit")),
+                new IdentifiedParticle(BLOOD, IdentifierHelper.lifeseries("blood"))
         ));
     }
 }

@@ -1,5 +1,6 @@
 package net.mat0u5.lifeseries.events;
 
+import net.mat0u5.lifeseries.entity.mothercow.CowTable;
 import net.mat0u5.lifeseries.LifeSeries;
 import net.mat0u5.lifeseries.network.LifeSeriesNetworkHandlerServer;
 import net.mat0u5.lifeseries.resources.datapack.DatapackManager;
@@ -158,6 +159,7 @@ public class Events {
                 LifeSeriesNetworkHandlerServer.onUpdatedConfig();
             }
             AdvancedDeathsManager.tick();
+            CowTable.tick(server);
         }
     }
 

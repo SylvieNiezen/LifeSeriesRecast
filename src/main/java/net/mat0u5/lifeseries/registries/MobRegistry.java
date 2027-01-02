@@ -1,11 +1,14 @@
 package net.mat0u5.lifeseries.registries;
 
 import net.mat0u5.lifeseries.entity.angrysnowman.AngrySnowman;
+import net.mat0u5.lifeseries.entity.mothercow.CowHeadProjectile;
+import net.mat0u5.lifeseries.entity.mothercow.MotherCow;
 import net.mat0u5.lifeseries.entity.snail.Snail;
 import net.mat0u5.lifeseries.entity.triviabot.TriviaBot;
 import net.mat0u5.matlib.events.common.CommonRegistryEvents;
 import net.mat0u5.matlib.registries.util.AttributeEntity;import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.entity.EntityAttachment;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 import java.util.List;
@@ -33,6 +36,14 @@ public class MobRegistry {
     public static final ResourceKey<EntityType<?>> SNOWMAN_KEY = ResourceKey.create(
             Registries.ENTITY_TYPE,
             AngrySnowman.ID
+    );
+    public static final ResourceKey<EntityType<?>> MOTHER_COW_KEY = ResourceKey.create(
+            Registries.ENTITY_TYPE,
+            MotherCow.ID
+    );
+    public static final ResourceKey<EntityType<?>> COW_HEAD_KEY = ResourceKey.create(
+            Registries.ENTITY_TYPE,
+            CowHeadProjectile.ID
     );
     //?}
     public static final EntityType<Snail> SNAIL = Registry.register(
@@ -82,6 +93,27 @@ public class MobRegistry {
                      //?}
     );
 
+    public static final EntityType<MotherCow> MOTHER_COW = Registry.register(
+            BuiltInRegistries.ENTITY_TYPE,
+            MotherCow.ID,
+            EntityType.Builder.<MotherCow>of(MotherCow::new, MobCategory.MONSTER)
+                    .sized(0.9F, 2.9F)
+                    .passengerAttachments(3.15F)
+                    .attach(EntityAttachment.WARDEN_CHEST, 0.0F, 1.6F, 0.0F)
+                    .fireImmune()
+                    .clientTrackingRange(16)
+                    .build(MOTHER_COW_KEY)
+    );
+    public static final EntityType<CowHeadProjectile> COW_HEAD = Registry.register(
+            BuiltInRegistries.ENTITY_TYPE,
+            CowHeadProjectile.ID,
+            EntityType.Builder.<CowHeadProjectile>of(CowHeadProjectile::new, MobCategory.MISC)
+                    .sized(0.6F, 0.6F)
+                    .clientTrackingRange(8)
+                    .updateInterval(2)
+                    .build(COW_HEAD_KEY)
+    );
+
     public static void registerMobs() {
         CommonRegistryEvents.MOB_ATTRIBUTE.register(MobRegistry::registerAttributes);
     }
@@ -90,7 +122,8 @@ public class MobRegistry {
         return List.of(
                 new AttributeEntity(SNAIL, Snail.createAttributes().build()),
                 new AttributeEntity(TRIVIA_BOT, TriviaBot.createAttributes().build()),
-                new AttributeEntity(ANGRY_SNOWMAN, AngrySnowman.createAttributes().build())
+                new AttributeEntity(ANGRY_SNOWMAN, AngrySnowman.createAttributes().build()),
+                new AttributeEntity(MOTHER_COW, MotherCow.createAttributes().build())
         );
     }
 }

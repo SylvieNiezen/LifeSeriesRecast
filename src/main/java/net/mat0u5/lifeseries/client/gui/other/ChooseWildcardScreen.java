@@ -123,7 +123,17 @@ public class ChooseWildcardScreen extends DefaultScreen {
                             this.onClose();
                             SimplePackets.SELECTED_WILDCARD.sendToServer("attribute_swap");
                         })
-                        .pos(startX + BG_WIDTH / 2 - 40, startY + 165)
+                        .pos(oneThirdX - 50, startY + 165)
+                        .size(80, 20)
+                        .build()
+        );
+
+        this.addRenderableWidget(
+                Button.builder(Component.literal("Passive Aggro"), btn -> {
+                            this.onClose();
+                            SimplePackets.SELECTED_WILDCARD.sendToServer("passive_aggressive_swap");
+                        })
+                        .pos(twoThirdX - 30, startY + 165)
                         .size(80, 20)
                         .build()
         );

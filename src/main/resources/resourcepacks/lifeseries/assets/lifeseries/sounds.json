@@ -400,5 +400,18 @@
         "sounds": [
             "lifeseries:nicelife/santabot_vote"
         ]
+    },
+    "passiveaggressive_zombie_cry": {
+        "sounds": [
+            "lifeseries:wildlife/passiveaggressive_zombie_cry1",
+            "lifeseries:wildlife/passiveaggressive_zombie_cry2",
+            "lifeseries:wildlife/passiveaggressive_zombie_cry3",
+            "lifeseries:wildlife/passiveaggressive_zombie_cry4"
+        ]
+    },
+    "passiveaggressive_zombie_cry_foggy": {
+        "sounds": [
+            "lifeseries:wildlife/passiveaggressive_zombie_cry_foggy"
+        ]
     }
 }
