@@ -42,7 +42,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 
 
 public class CrowFlight extends Superpower {
-    private static final double LAUNCH_SPEED = 2.05;
+    private static final double LAUNCH_SPEED = 3.0;
     private static final double DIVE_FORWARD = 0.9;
     private static final double DIVE_LIFT = 0.5;
     private static final double DIVE_GRAVITY = 0.1;

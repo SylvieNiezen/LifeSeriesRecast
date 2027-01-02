@@ -1,5 +1,6 @@
 package net.mat0u5.lifeseries.seasons.season.wildlife;
 
+import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.trivia.TriviaCurses;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import net.mat0u5.lifeseries.LifeSeries;
@@ -118,6 +119,11 @@ public class WildLifeTriviaCommand extends CustomCommand {
                                                                         ,"binding_armor"
                                                                         ,"ravager"
                                                                         ,"hearts"
+                                                                        ,"flip"
+                                                                        ,"carrot"
+                                                                        ,"tnt"
+                                                                        ,"wall"
+                                                                        ,"boats"
                                                                         //? if >= 1.21 {
                                                                         ,"infestation"
                                                                         //?}
@@ -200,7 +206,7 @@ public class WildLifeTriviaCommand extends CustomCommand {
 
             if (punishment.equalsIgnoreCase("random")) {
                 List<String> possibleValues = new ArrayList<>(List.of(
-                        "slippery_ground", "hunger", "beeswarm", "moonjump", "binding_armor", "ravager", "hearts"
+                        "slippery_ground", "hunger", "beeswarm", "moonjump", "binding_armor", "ravager", "hearts", "flip", "carrot", "tnt", "wall", "boats"
                         //? if >= 1.21 {
                         , "infestation"
                         //?}
@@ -248,6 +254,21 @@ public class WildLifeTriviaCommand extends CustomCommand {
                     break;
                 case "ravager":
                     WildLifeTriviaHandler.curseRavager(player, player.blockPosition());
+                    break;
+                case "flip":
+                    TriviaCurses.curseFlip(player);
+                    break;
+                case "carrot":
+                    TriviaCurses.curseCarrot(player);
+                    break;
+                case "tnt":
+                    TriviaCurses.curseTnt(player);
+                    break;
+                case "wall":
+                    TriviaCurses.curseWall(player);
+                    break;
+                case "boats":
+                    TriviaCurses.curseBoats(player);
                     break;
                 default:
                 case "hearts":
