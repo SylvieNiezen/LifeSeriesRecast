@@ -34,7 +34,8 @@ public final class AttributeSwapDurability {
         int recorded = data == null ? original : data.copyTag().getIntOr(KEY, original);
 
         Identifier assigned = AttributeSwapBehaviorHandler.getAssignedProfileId(stack);
-        int target = assigned == null ? original : AttributeSwapProfileRegistry.getProfile(assigned).maxDurability();
+        var profile = assigned == null ? null : AttributeSwapProfileRegistry.getProfile(assigned);
+        int target = profile == null ? original : profile.maxDurability();
         // A profile without durability (totem, spyglass) leaves the stored damage untouched.
         if (target <= 0 || target == recorded) return;
 

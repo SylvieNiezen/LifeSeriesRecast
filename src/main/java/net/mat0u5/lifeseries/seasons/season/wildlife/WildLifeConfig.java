@@ -237,6 +237,14 @@ public class WildLifeConfig extends SeasonConfig {
             .name("Trivia Reward Effects")
             .description("List of potion effects you can get from trivia rewards.")
             .group("season.trivia");
+    public final ConfigurableValue<Double> WILDCARD_TRIVIA_FLIP_GRAVITY = ConfigurableValue.register(this, "wildcard_trivia_flip_gravity", 0.0532)
+            .name("Flipped Curse Gravity")
+            .description("Upward pull of the flip curse, as a multiple of normal gravity (0.04 to 2).")
+            .group("season.trivia");
+    public final ConfigurableValue<String> WILDCARD_TRIVIA_CURSE_ITEM = ConfigurableValue.register(this, "wildcard_trivia_curse_item", "minecraft:carrot_on_a_stick")
+            .name("Item Curse Target")
+            .description("Item ID whose stats your items copy, e.g. minecraft:stick.")
+            .group("season.trivia");
     public final ConfigHeader GROUP_TRIVIA_QUESTIONS = ConfigHeader.register(this, "group_trivia_questions", "Trivia Questions")
             .group("season.trivia.questions").groupHeader(true);
     public final ConfigHeader GROUP_TRIVIA_QUESTIONS_EASY = ConfigHeader.register(this, "group_trivia_questions_easy", "Easy Questions")

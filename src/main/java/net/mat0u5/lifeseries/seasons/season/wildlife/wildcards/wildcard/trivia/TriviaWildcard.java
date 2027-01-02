@@ -268,6 +268,7 @@ public class TriviaWildcard extends Wildcard {
     }
 
     public static void resetPlayerPunishments(ServerPlayer player) {
+        TriviaCurses.clear(player);
         if (WildLifeTriviaHandler.cursedGigantificationPlayers.contains(player.getUUID())) {
             WildLifeTriviaHandler.cursedGigantificationPlayers.remove(player.getUUID());
             //? if > 1.20.3 {

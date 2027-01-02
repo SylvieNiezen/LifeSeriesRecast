@@ -1,5 +1,6 @@
 package net.mat0u5.lifeseries.entity.triviabot.server.trivia;
 
+import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.trivia.TriviaCurses;
 import net.mat0u5.lifeseries.compatibilities.CompatibilityManager;
 import net.mat0u5.lifeseries.compatibilities.voicechat.VoicechatMain;
 import net.mat0u5.lifeseries.config.modifiable.ModifiableSound;
@@ -263,72 +264,34 @@ public class WildLifeTriviaHandler extends TriviaHandler {
                 40, 0.1, 0.25, 0.1, 0.035
         );
         //?}
-        int minCurseNum = 0;
-        //? if < 1.21 {
-        /*minCurseNum = 1;
-        *///?}
-        int numOfCurses = 9;
-        //? if <= 1.20.3 {
-        /*numOfCurses--;
-        *///?}
-        if (CompatibilityManager.voicechatLoaded() && VoicechatMain.isConnectedToSVC(player.getUUID())) numOfCurses = 10;
-
         Integer punishmentWeight = ((IPlayer) player).ls$getLives();
         if (punishmentWeight == null) punishmentWeight = 1;
         if (difficulty == 1) punishmentWeight++;
         if (difficulty == 3) punishmentWeight--;
         punishmentWeight = (int) OtherUtils.clamp(punishmentWeight, 1, 4);
 
-        WeightedRandomizer randomizer = new WeightedRandomizer();
-        int curse = randomizer.getWeightedRandom(minCurseNum, numOfCurses, punishmentWeight, 4, 1.5);
-
-        //? if <= 1.20.3 {
-        /*if (curse >= 4) {
-            curse++;
+        // Later entries are slightly favoured for players with more lives.
+        List<Runnable> curses = new ArrayList<>();
+        curses.add(() -> curseInfestation(player));
+        curses.add(() -> curseSlipperyGround(player));
+        curses.add(() -> curseHunger(player));
+        curses.add(() -> curseBeeswarm(player, bot.blockPosition()));
+        curses.add(() -> curseGigantification(player));
+        curses.add(() -> curseMoonjump(player));
+        if (CompatibilityManager.voicechatLoaded() && VoicechatMain.isConnectedToSVC(player.getUUID())) {
+            curses.add(() -> curseRoboticVoice(player));
         }
-        *///?}
+        curses.add(() -> curseBindingArmor(player));
+        curses.add(() -> curseRavager(player, bot.blockPosition()));
+        curses.add(() -> curseHearts(player));
+        curses.add(() -> TriviaCurses.curseFlip(player));
+        curses.add(() -> TriviaCurses.curseCarrot(player));
+        curses.add(() -> TriviaCurses.curseTnt(player));
+        curses.add(() -> TriviaCurses.curseWall(player));
+        curses.add(() -> TriviaCurses.curseBoats(player));
 
-        if (numOfCurses == 9 && curse >= 6) {
-            curse++;
-        }
-
-        switch (curse) {
-            default:
-            //? if >= 1.21 {
-            case 0:
-                curseInfestation(player);
-                break;
-            //?}
-            case 1:
-                curseSlipperyGround(player);
-                break;
-            case 2:
-                curseHunger(player);
-                break;
-            case 3:
-                curseBeeswarm(player, bot.blockPosition());
-                break;
-            //? if > 1.20.3 {
-            case 4:
-                curseGigantification(player);
-                break;
-            //?}
-            case 5:
-                curseMoonjump(player);
-                break;
-            case 6:
-                curseRoboticVoice(player);
-                break;
-            case 7:
-                curseBindingArmor(player);
-                break;
-            case 8:
-                curseRavager(player, bot.blockPosition());
-                break;
-            case 9:
-                curseHearts(player);
-                break;
-        }
+        int curse = new WeightedRandomizer().getWeightedRandom(0, curses.size() - 1, punishmentWeight, 4, 1.5);
+        curses.get(curse).run();
     }
 
     public static void reload() {

@@ -1,6 +1,7 @@
 package net.mat0u5.lifeseries.seasons.season.wildlife;
 
 import net.mat0u5.lifeseries.entity.mothercow.MotherCow;
+import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.trivia.TriviaCurses;
 import net.mat0u5.lifeseries.LifeSeries;
 import net.mat0u5.lifeseries.config.SeasonConfig;
 import net.mat0u5.lifeseries.config.modifiable.ModifiableText;
@@ -160,6 +161,7 @@ public class WildLife extends Season {
     public void tick(MinecraftServer server) {
         super.tick(server);
         WildcardManager.tick();
+        TriviaCurses.tick();
     }
 
     @Override
@@ -281,6 +283,7 @@ public class WildLife extends Season {
         }
 
         super.onPlayerDeath(player, source);
+        TriviaCurses.onDeath(player);
 
         WildLifeTriviaHandler.cursedGigantificationPlayers.remove(player.getUUID());
         WildLifeTriviaHandler.cursedHeartPlayers.remove(player.getUUID());

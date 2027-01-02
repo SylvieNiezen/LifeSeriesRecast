@@ -1,5 +1,6 @@
 package net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard;
 
+import net.mat0u5.lifeseries.seasons.season.wildlife.wildcards.wildcard.trivia.TriviaCurses;
 import net.mat0u5.lifeseries.LifeSeries;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
@@ -14,6 +15,9 @@ public final class AttributeSwapBehaviorHandler {
         if (stack == null || stack.isEmpty()) {
             return null;
         }
+
+        Identifier cursed = TriviaCurses.getCurseItemId(stack);
+        if (cursed != null) return cursed;
 
         Identifier targetId = BuiltInRegistries.ITEM.getKey(stack.getItem());
         if (LifeSeries.isLogicalSide()) {
